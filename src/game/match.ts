@@ -36,6 +36,8 @@ export interface Runner { x: number; z: number; vx: number; vz: number }
 const MY_SPEED = 6.5;
 const ARM = 0.75; // distância lateral do corpo à bola
 const HOME = 12.4;
+const AIM = 6; // m para o lado que uma diagonal de 45° na tela pede
+const LINE = 3.55; // a mira mais aberta: perto da linha, mas dentro
 const WHIFF_LOCK = 0.6;
 const MAX_DELAY = 0.3;
 const TOSS = { up: 5.2, from: 1.4, gap: 0.6 };
@@ -91,12 +93,13 @@ export class Match {
   get high() { return !!this.contact && this.lofted; }
 
   // ---------- jogador ----------
-  /** `power` de 0 a 1; `delay` = segundos entre o movimento real e a detecção; `spin` de -1 (slice) a 1 (topspin). */
-  swing(shot: Shot, power: number, delay: number, spin = 0) {
+  /** `power` de 0 a 1; `delay` = segundos entre o movimento real e a detecção; `spin` de -1 (slice) a 1 (topspin).
+   * `aim` = direção pedida com o dedo (0 = reto, 1 = 45° à direita); sem ela, quem decide a direção é o tempo. */
+  swing(shot: Shot, power: number, delay: number, spin = 0, aim?: number) {
     const at = this.time - clamp(delay, 0, MAX_DELAY);
     if (this.phase === 'serve') {
       // O braço sobe antes de sacar: esse movimento não é golpe.
-      if (this.canServe && this.tossed && shot !== 'lob') this.serve('me', shot, power, (at - (this.tossAt + TOSS.up / 9.81)) / 0.35);
+      if (this.canServe && this.tossed && shot !== 'lob') this.serve('me', shot, power, (at - (this.tossAt + TOSS.up / 9.81)) / 0.35, aim);
       return;
     }
     if (this.phase !== 'rally' || this.dead || this.receiver !== 'me' || !this.contact || this.time < this.lockedUntil) return;
@@ -113,16 +116,19 @@ export class Match {
     }
     const side = this.side!;
     const base = { type: 'hit', by: 'me', timing, offset } as const;
+    // Reto na tela segue pela paralela; na diagonal cruza. Fora do tempo, a mira escapa e pode sair.
+    const toward = (byTime: number, late: number) => (aim === undefined ? this.stance * timing * byTime
+      : clamp(clamp(this.contact!.x, -3, 3) + aim * AIM, -LINE, LINE) + this.stance * Math.sign(timing) * timing * timing * late) + this.spread(0.3);
     if (shot === 'overhead') {
       const p = clamp(power, 0, 1);
-      this.fly('me', { x: this.stance * timing * 4.6 + this.spread(0.3), y: 0, z: -(8.2 + 1.4 * p) }, 0.88 - 0.14 * p);
+      this.fly('me', { x: toward(4.6, 1.6), y: 0, z: -(8.2 + 1.4 * p) }, 0.88 - 0.14 * p);
       this.emit({ ...base, stroke: side, power: 0.6 + 0.4 * p, wrongSide: false, kind: 'smash', spin: 0 });
       return;
     }
     if (shot === 'lob') {
       // No tempo cai no fundo; fora dele fica curto, aberto e a IA pode atacar, ou sai.
       const good = 1 - Math.abs(timing);
-      this.fly('me', { x: this.stance * timing * 6.6 + this.spread(0.3), y: 0, z: -(6.4 + 4 * good) }, 1.95 + 0.25 * good, 0, true);
+      this.fly('me', { x: toward(6.6, 5), y: 0, z: -(6.4 + 4 * good) }, 1.95 + 0.25 * good, 0, true);
       this.shots = Math.floor(this.shots / 2); // respiro: alivia a pressão da troca
       this.emit({ ...base, stroke: side, power: 0.25, wrongSide: false, kind: 'lob', spin: 0 });
       return;
@@ -130,7 +136,7 @@ export class Match {
     const wrongSide = shot !== side;
     const p = wrongSide ? 0 : clamp(power, 0, 1), sp = wrongSide ? 0 : clamp(spin, -1, 1);
     // Cedo cruza, tarde abre; nas pontas da janela a bola sai. Topspin segura mais a bola dentro.
-    const x = this.stance * timing * (5 - 0.5 * Math.max(0, sp)) * (wrongSide ? 0.4 : 1) + this.spread(0.3);
+    const x = toward((5 - 0.5 * Math.max(0, sp)) * (wrongSide ? 0.4 : 1), 2.2);
     // Slice cai curto e lento, para puxar a IA para a frente.
     const z = wrongSide ? -5.5 : -(6.6 + 2.8 * p) - 1.8 * Math.min(0, sp) + this.spread(0.4);
     this.fly('me', { x, y: 0, z }, (wrongSide ? 1.6 : 1.45 - 0.45 * p) * (sp < 0 ? 1 - 0.12 * sp : 1 - 0.05 * sp), sp);
@@ -193,12 +199,12 @@ export class Match {
   }
 
   /** O saque sempre entra. O tempo decide velocidade e direção; por cima sai bem mais forte. */
-  private serve(by: Who, shot: Shot, power: number, rawTiming: number) {
+  private serve(by: Who, shot: Shot, power: number, rawTiming: number, aim?: number) {
     const timing = clamp(rawTiming, -1, 1);
     const quality = 1 - Math.abs(timing);
     const zSign = by === 'me' ? -1 : 1;
     const boxX = -Math.sign(by === 'me' ? this.me.x : this.cpu.x);
-    const spot = by === 'me' ? clamp(2.05 + boxX * this.handX * timing * 1.5, 0.6, 3.5) : 1 + this.rand() * 2.2;
+    const spot = by === 'me' ? clamp(2.05 + boxX * (aim === undefined ? this.handX * timing : clamp(aim * 1.5, -1, 1)) * 1.5, 0.6, 3.5) : 1 + this.rand() * 2.2;
     this.ball.p.y = Math.max(this.ball.p.y, 2.4);
     const [slow, gain] = shot === 'overhead' ? [1.12, 0.26] : [1.2, 0.2];
     const T = by === 'me' ? slow - gain * quality - 0.1 * clamp(power, 0, 1) : this.level.serveFlight;

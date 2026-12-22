@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | camera.mjpeg [calibrar]]. Com vídeo testa a câmera; sem, o teclado.
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -118,6 +118,7 @@ async function withCamera() {
   await page.click('text=Leve'); await page.click('#play');
   await page.waitForSelector('#test.calibrating:not([hidden])', { timeout: 60000 });
   await page.click('#calibSkip');
+  await page.setViewportSize({ width: 400, height: 190 }); // tela pequena: sem placa de vídeo, o 3D atrasaria a câmera
   await page.waitForSelector('#game:not([hidden])', { timeout: 60000 });
   await page.waitForFunction(() => match.phase !== 'serve', null, { timeout: 30000 });
   check('golpe na câmera saca', true);
@@ -147,6 +148,65 @@ async function calibration() {
   check('partida seguinte não pede calibração', !(await page.isVisible('#test')));
   await browser.close();
 }
-await (process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
+/** Arrasto de verdade pela tela, com o dedo. */
+async function finger() {
+  const { browser, page } = await open();
+  await page.click('text=Leve');
+  await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
+  await page.evaluate(() => { window.swings = []; const f = match.swing.bind(match); match.swing = (...a) => { swings.push(a); f(...a); }; });
+  const touch = await page.context().newCDPSession(page);
+  const drag = async (...pts) => {
+    // 40 ms entre os pontos, como num dedo real, por mais lento que o teste esteja.
+    const t0 = Date.now() / 1000, send = (type, i, touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: t0 + i * 0.04 });
+    await Promise.all([...pts.map(([x, y], i) => send(i ? 'touchMove' : 'touchStart', i, [{ x, y }])), send('touchEnd', pts.length - 0.9, [])]);
+  };
+  const last = () => page.evaluate(() => swings.at(-1));
+  await page.waitForFunction(() => match.canServe && document.getElementById('cue').textContent === 'Arraste para sacar', null, { timeout: 20000 });
+  let served = false;
+  for (let i = 0; i < 8 && !served; i++) { // entre duas subidas da bola o arrasto não conta
+    await drag([400, 300], [400, 240], [400, 150]);
+    served = await page.evaluate(() => match.phase === 'rally');
+    if (!served) await page.waitForTimeout(250);
+  }
+  check('arrastar saca', served, JSON.stringify(await last()));
+  await drag([400, 300], [340, 240], [280, 180]);
+  const left = await last();
+  check('diagonal para a esquerda mira a esquerda', left[4] < -0.8, JSON.stringify(left));
+  await drag([400, 150], [400, 200], [400, 260], [440, 200], [480, 140]);
+  const lob = await last();
+  check('descer e subir pede lob para a direita', lob[0] === 'lob' && lob[4] > 0.3, JSON.stringify(lob));
+  await browser.close();
+}
+
+/** Abre com internet uma vez, desliga o servidor e joga de novo. */
+async function noInternet() {
+  const { browser, page } = await open(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`]);
+  await page.waitForFunction(() => /com o dedo/.test(document.getElementById('offline').textContent), null, { timeout: 15000 });
+  check('jogo com o dedo fica guardado sozinho', true);
+  await page.click('text=Leve');
+  await page.click('#play');
+  await page.click('#calibSkip', { timeout: 60000 });
+  await page.waitForSelector('#game:not([hidden])', { timeout: 30000 });
+  await page.click('#exit');
+  await page.waitForFunction(() => /com ou sem câmera/.test(document.getElementById('offline').textContent), null, { timeout: 10000 });
+  check('câmera fica guardada depois do primeiro uso', true);
+  await page.goto('about:blank');
+  server.httpServer.closeAllConnections();
+  await server.close();
+  check('servidor desligado', await fetch(url).then(() => false, () => true));
+  const again = await page.context().newPage();
+  await again.goto(url);
+  await again.click('#nocam');
+  await again.waitForSelector('#game:not([hidden])', { timeout: 30000 });
+  check('sem internet: joga sem câmera', true);
+  await again.click('#exit');
+  await again.click('#play');
+  await again.click('#calibSkip', { timeout: 60000 });
+  await again.waitForSelector('#game:not([hidden])', { timeout: 30000 });
+  check('sem internet: joga com câmera', await again.isVisible('#preview'));
+  await browser.close();
+}
+await (camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

@@ -6,6 +6,7 @@ import { FOE_IDS, LEVEL_IDS, pick } from './game/rivals';
 import { calibrateMode } from './mode-calibrate';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
+import { offline } from './offline';
 import { unlockSound } from './sound';
 import { $, load, save } from './util';
 import { Vision } from './vision';
@@ -89,9 +90,19 @@ function leave() {
   mode?.stop();
   mode = null;
   vision.onSwing = vision.onMotion = vision.onWarning = () => {};
+  void showOffline();
   $('game').hidden = $('test').hidden = true;
   $('start').hidden = false;
 }
+
+/** Diz o que já funciona sem internet neste aparelho. */
+async function showOffline() {
+  const ready = await offline.ready();
+  $('offline').hidden = !ready;
+  $('offline').textContent = ready === 'all' ? 'Pronto para jogar sem internet, com ou sem câmera.'
+    : ready ? 'Pronto para jogar sem internet com o dedo. Para a câmera, abra-a uma vez com internet.' : '';
+}
+offline.start(showOffline);
 
 const [play, open, nocam, calibrate] = buttons;
 play.onclick = () => enter('game', true, play);

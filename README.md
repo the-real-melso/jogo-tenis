@@ -17,3 +17,6 @@ Decisão do projeto: nada na tela julga ou marca o tempo nem o lado do golpe; o 
 - A imagem é analisada no aparelho. O MediaPipe tenta enviar métricas de uso ao Google; a política de segurança (CSP) em `index.html` bloqueia. Não a afrouxe sem necessidade.
 - `node e2e/check.mjs destro.mjpeg canhoto.mjpeg` testa no Chromium com vídeos no lugar da câmera (precisa do Playwright; os vídeos devem repetir forehand e backhand alternados).
 - `node e2e/game.mjs pasta camera.mjpeg` joga uma partida no Chromium e testa a pausa. `?debug` no endereço expõe `match` no console.
+
+**Dedo:** `src/swipe.ts` lê o arrasto (direção = mira, velocidade = força, para baixo = slice, desce e sobe = lob).
+**Sem internet:** `scripts/build-sw.mjs` gera `dist/sw.js` a cada build. O jogo é guardado na primeira visita; os arquivos da câmera, só depois do primeiro uso dela.

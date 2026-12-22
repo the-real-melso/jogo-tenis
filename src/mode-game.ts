@@ -7,6 +7,7 @@ import { View } from './game/view';
 import { startMusic, stopMusic } from './music';
 import { bounceSound, cpuHitSound, endSound, hitSound, netSound, pointSound, promptSound, targetSound, whiffSound } from './sound';
 import { spinOf, type Shot, type Stroke } from './swing';
+import { readGesture, type Touch } from './swipe';
 import { $, copyFrom, load, median, save, setText, showWarning } from './util';
 import type { Vision } from './vision';
 
@@ -17,6 +18,7 @@ const PAUSE_AFTER = 1500; // ms fora do quadro até pausar
 const LESSON: Record<Lesson, string> = {
   forehand: 'Forehand', backhand: 'Backhand', smash: 'Smash: bata de cima para baixo', lob: 'Lob: bata de baixo para cima', mix: 'Tudo misturado',
 };
+const LESSON_TOUCH: Record<Lesson, string> = { ...LESSON, smash: 'Smash: arraste quando a bola alta cair', lob: 'Lob: desça o dedo e suba' };
 
 /** Partida contra a IA, ou treino com a máquina. Nada na tela julga o tempo do golpe: quem joga se guia pela bola. `vision` ligada = joga com o corpo; senão, teclas ou toque. */
 export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeId, quality: Quality, onExit: () => void) {
@@ -124,10 +126,10 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
     over.showModal();
   }
 
-  function swing(shot: Shot, power: number, delay: number, spin = 0) {
+  function swing(shot: Shot, power: number, delay: number, spin = 0, aim?: number) {
     if (over.open || paused()) return;
     lastStroke = shot === 'forehand' || shot === 'backhand' ? shot : match.side ?? 'forehand';
-    match.swing(shot, power, delay, spin);
+    match.swing(shot, power, delay, spin, aim);
   }
   const paused = () => performance.now() < resumeAt;
 
@@ -158,7 +160,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
     if (match instanceof Training) view.target(match.target);
     view.render(match, paused() ? 0 : dt);
     // Depois de desenhar: o primeiro quadro demora e comeria o tempo do aviso.
-    if (match instanceof Training && match.lesson !== lesson && !paused()) { lesson = match.lesson; showScore(); say(LESSON[lesson], 2600); }
+    if (match instanceof Training && match.lesson !== lesson && !paused()) { lesson = match.lesson; showScore(); say((withCamera ? LESSON : LESSON_TOUCH)[lesson], 2600); }
     hud(now);
   }
 
@@ -173,21 +175,47 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
     }
     lastCount = 0;
     if (now < messageUntil) setText('cue', message, '');
-    else setText('cue', match.canServe && tossed ? 'Bata para sacar' : '', '');
+    else setText('cue', match.canServe && tossed ? (withCamera ? 'Bata para sacar' : 'Arraste para sacar') : '', '');
   }
 
+  // Um dedo por vez; o golpe sai quando ele solta a tela.
+  let finger: number | null = null, path: Touch[] = [];
+  const point = (e: PointerEvent): Touch => ({ t: e.timeStamp, x: e.clientX, y: e.clientY });
   canvas.onpointerdown = (e) => {
-    if (withCamera) return;
+    if (withCamera || finger !== null) return;
+    finger = e.pointerId;
+    path = [point(e)];
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (e.pointerId !== finger) return;
+    // Com o jogo lento, o navegador junta vários pontos num evento só; sem eles a curva do lob some.
+    const all = e.getCoalescedEvents?.() ?? [];
+    path.push(...(all.length ? all : [e]).map(point));
+  };
+  canvas.onpointercancel = (e) => { if (e.pointerId === finger) finger = null; };
+  canvas.onpointerup = (e) => {
+    if (e.pointerId !== finger) return;
+    finger = null;
+    path.push(point(e));
+    const g = readGesture(path, Math.min(innerWidth, innerHeight));
+    const above = match.phase === 'serve' || match.high;
+    if (g.kind !== 'tap') {
+      // O lado do corpo é escolhido sozinho: o dedo só cuida da direção, da força e do tipo.
+      const shot: Shot = above ? 'overhead' : g.kind === 'lob' ? 'lob' : match.side ?? 'forehand';
+      return swing(shot, g.power, g.delay, g.kind === 'slice' && !above ? -0.8 : 0, g.aim);
+    }
     const right = e.clientX > innerWidth / 2;
     // No terço de cima da tela o toque é por cima: saque forte ou smash.
-    const up = e.clientY < innerHeight / 3 && (match.phase === 'serve' || match.high);
-    swing(up ? 'overhead' : right === (hand === 'right') ? 'forehand' : 'backhand', 0.5, 0);
+    swing(above && e.clientY < innerHeight / 3 ? 'overhead' : right === (hand === 'right') ? 'forehand' : 'backhand', 0.5, g.delay);
   };
   $('again').onclick = () => { over.close(); start(); };
   $('overExit').onclick = $('exit').onclick = () => onExit();
   $('overCopy').onclick = () => copyFrom($('overCopy'), $('overReport'));
   over.oncancel = (e) => e.preventDefault();
-  $('howto').textContent = withCamera ? '' : 'F forehand, B backhand, S por cima, L lob, setas ↑↓ efeito. No toque: lado da bola, ou no alto para bater por cima';
+  $('howto').textContent = withCamera ? '' : matchMedia('(pointer: coarse)').matches
+    ? 'Arraste na direção em que a bola deve ir. Para baixo: slice. Desça e suba: lob'
+    : 'Arraste com o mouse na direção da bola, ou F forehand, B backhand, S por cima, L lob, setas ↑↓ efeito';
 
   let music = load('music') !== 'off';
   const showMusic = () => { setText('music', music ? 'Música: sim' : 'Música: não'); (music ? startMusic : stopMusic)(); };

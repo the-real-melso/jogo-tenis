@@ -8,6 +8,9 @@
 <meta name="theme-color" content="#15102a">
 <title>Tênis com câmera</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23b6ff3c'/%3E%3C/svg%3E">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Tênis">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -15,7 +18,7 @@
   <section id="intro">
     <h1>Tênis com câmera</h1>
     <p>Apoie o celular deitado a 2 metros, com a tela para você. A câmera precisa ver da cabeça ao quadril.</p>
-    <p>Bata quando a bola chegar à raquete e volte a mão para a frente do corpo. Os outros golpes estão no Treino.</p>
+    <p>Bata quando a bola chegar à raquete: um pouco antes cruza, um pouco depois vai na paralela. Sem câmera, arraste o dedo para onde a bola deve ir.</p>
   </section>
   <section id="choices">
     <fieldset>
@@ -48,6 +51,7 @@
     <button id="play" class="main">Jogar com a câmera</button>
     <div class="pair"><button id="nocam">Sem câmera</button><button id="calibrate">Calibrar</button><button id="open">Testar</button></div>
     <p id="error" role="alert" hidden></p>
+    <p id="offline" class="small" role="status" hidden></p>
     <p class="small">A imagem é analisada só neste aparelho. Nada é gravado ou enviado.</p>
   </section>
 </main>
