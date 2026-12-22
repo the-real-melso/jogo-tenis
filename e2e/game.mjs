@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | alta | computador | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | alta | estadio | computador | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -100,7 +100,7 @@ async function keyboard() {
 async function training() {
   const { browser, page } = await open();
   await page.click('text=Leve');
-  await page.click('text=Máquina de bolas');
+  await page.click('#face-machine');
   await page.evaluate(() => { window.cues = []; new MutationObserver(() => cues.push(document.getElementById('cue').textContent)).observe(document.getElementById('cue'), { childList: true }); });
   await page.click('#nocam');
   await page.waitForSelector('#game:not([hidden])');
@@ -243,6 +243,33 @@ async function highQuality() {
   check('Alta: abre mesmo sem os materiais', true);
   await browser.close();
 }
+/** Estádio: torcida reage, placar acompanha, a escolha fica guardada e trocar de quadra não acumula memória. */
+async function stadium() {
+  const { browser, page } = await open();
+  await page.click('text=Leve');
+  await page.click('text=Noiva');
+  const enter = async (place) => { await page.click(`text=${place}`); await page.click('#nocam'); await page.waitForSelector('#game:not([hidden])'); await page.waitForFunction(() => match.canServe && view.renderer.info.render.frame > 3, null, { timeout: 30000 }); };
+  const memory = () => page.evaluate(() => JSON.stringify(view.renderer.info.memory));
+  await enter('Estádio fantasma');
+  const first = await memory();
+  check('placar do estádio começa em 0', (await page.evaluate(() => view.world.board.shown)) === '0|0');
+  await page.waitForFunction(() => /sacar/.test(document.getElementById('cue').textContent)); // a bola do saque já subiu
+  await page.keyboard.press('f');
+  await page.waitForFunction(() => view.world.joy.value > 0.2, null, { timeout: 40000 }); // ninguém rebate: o ponto acaba
+  check('torcida vibra quando o ponto acaba', true);
+  await page.waitForFunction(() => view.world.board.shown === `${match.score.me}|${match.score.cpu}` && view.world.board.shown !== '0|0', null, { timeout: 8000 });
+  check('placar do estádio acompanha', true, await page.evaluate(() => view.world.board.shown));
+  let most = 0;
+  for (let i = 0; i < 12; i++) { most = Math.max(most, await page.evaluate(() => view.renderer.info.render.calls)); await page.waitForTimeout(150); }
+  check('até 120 chamadas de desenho', most > 0 && most <= 120, String(most));
+  await page.screenshot({ path: `${shots}/g-estadio.png` });
+  await page.click('#exit'); await enter('Cemitério');
+  await page.click('#exit'); await enter('Estádio fantasma');
+  check('trocar de quadra não acumula memória', (await memory()) === first, first + ' ' + (await memory()));
+  await page.reload();
+  check('quadra e rival ficam guardados', await page.evaluate(() => document.querySelector('input[value=stadium]').checked && document.querySelector('input[value=bride]').checked));
+  await browser.close();
+}
 /** Computador: teclado com mira, pausa, janela sem foco e botões. */
 async function desktop() {
   const { browser, page } = await open([], { viewport: { width: 1280, height: 720 } });
@@ -288,6 +315,6 @@ async function desktop() {
   await page.screenshot({ path: `${shots}/g-pc-jogo.png` });
   await browser.close();
 }
-await (camera === 'computador' ? desktop() : camera === 'alta' ? highQuality() : camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
+await (camera === 'computador' ? desktop() : camera === 'alta' ? highQuality() : camera === 'estadio' ? stadium() : camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

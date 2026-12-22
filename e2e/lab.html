@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Figure } from '/src/game/characters.ts';
 import { Machine } from '/src/game/machine.ts';
 import { makeSky } from '/src/game/sky.ts';
+import { MOODS } from '/src/game/places.ts';
 import { loadPhotos } from '/src/game/photos.ts';
 document.head.append(Object.assign(document.createElement('base'), { href: '/' }));
 if (!new URLSearchParams(location.search).has('semfoto')) await loadPhotos(() => {});
@@ -10,13 +11,13 @@ const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawin
 r.setSize(1500, 1000); document.body.append(r.domElement);
 r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.4;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3f55);
-const sky = makeSky(r, true); scene.environment = sky.env; scene.environmentIntensity = 1.6;
+const sky = makeSky(r, true, MOODS.graveyard); scene.environment = sky.env; scene.environmentIntensity = 1.6;
 const k = new THREE.DirectionalLight(0xffe0c0, 2.2); k.position.set(-2, 3, 5); const b = new THREE.DirectionalLight(0xffb080, 3); b.position.set(3, 3, -5); scene.add(k, b);
-const t0 = performance.now(), kinds = ['hero', 'scarecrow', 'count', 'digger'];
+const t0 = performance.now(), kinds = new URLSearchParams(location.search).get('so')?.split(',') ?? ['hero', 'scarecrow', 'count', 'digger', 'bride', 'clown'];
 const poses = [{}, { ready: true }, { swing: 1 }, { toss: true }, { mood: 'cheer' }, { mood: 'sad' }, { run: 1 }, { serve: 1 }];
 const portrait = new URLSearchParams(location.search).get('retrato');
 const face = new URLSearchParams(location.search).has('face');
-(face ? kinds : poses.map((p, i) => kinds[i % 4]).concat(poses.map((p, i) => kinds[(i + 1) % 4]))).forEach((kind, i) => {
+(face ? kinds : poses.map((p, i) => kinds[i % kinds.length]).concat(poses.map((p, i) => kinds[(i + 1) % kinds.length]))).forEach((kind, i) => {
   const f = new Figure(kind, 1, 1, 'high'), p = face ? {} : poses[i % 8], col = face ? i : i % 8;
   scene.add(f.root); f.mood = p.mood ?? 'play';
   const run = { x: 0, z: 0, vx: p.run ? 4 : 0, vz: 0 };
@@ -24,10 +25,10 @@ const face = new URLSearchParams(location.search).has('face');
   for (let n = 0; n < 50; n++) f.update(run, 1 / 60, o);
   if (p.swing || p.serve) { f.swing('forehand', !!p.serve); for (let n = 0; n < (i > 7 ? 9 : 1); n++) f.update(run, 1 / 60, o); }
   const g = new THREE.Group(); g.add(f.root); f.root.scale.setScalar(1);
-  f.root.position.set(0, 0, 0); g.position.set(face ? (col - 1.5) * 0.62 : (col - 3.5) * 1.15, face ? 0 : i > 7 ? -2.6 : 0, 0); g.rotation.y = face ? 0.25 : 0; scene.add(g);
+  f.root.position.set(0, 0, 0); g.position.set(face ? (col - (kinds.length - 1) / 2) * 0.62 : (col - 3.5) * 1.15, face ? 0 : i > 7 ? -2.6 : 0, 0); g.rotation.y = face ? 0.25 : 0; scene.add(g);
 });
 const cam = new THREE.PerspectiveCamera(24, 1.5, .1, 60); cam.position.set(0, face ? 1.85 : 0, face ? 3.9 : 14.6); cam.lookAt(0, face ? 1.83 : -0.15, 0);
 r.render(scene, cam); if (portrait) { while (scene.children.length) scene.remove(scene.children[0]); scene.background = null; r.setClearColor(0, 0); r.setSize(400, 400); document.body.style.background = 'transparent'; scene.add(k, b);
-  const f = portrait === 'machine' ? new Machine('high') : new Figure(portrait, 1, 1, 'high'); f.update({ x: 0, z: 0, vx: 0, vz: 0 }, 1e-3, { ready: false, toss: false, ballX: 0, ballY: 1.8 }); if (f.racket) f.racket.visible = false; f.root.scale.setScalar(1); f.root.rotation.y = 0.28; scene.add(f.root);
-  const c2 = new THREE.PerspectiveCamera(24, 1, .1, 60); const h = portrait === 'machine' ? 1.1 : portrait === 'count' ? 1.8 : 1.93; c2.position.set(0, h, portrait === 'machine' ? 5.2 : 2.55); c2.lookAt(0, h, 0); r.render(scene, c2); } window.done = Math.round(performance.now() - t0);
+  const f = portrait === 'machine' ? new Machine('high') : new Figure(portrait, 1, 1, 'high'); for (let n = 0; n < 30; n++) f.update({ x: 0, z: 0, vx: 0, vz: 0 }, 1 / 60, { ready: false, toss: false, ballX: 0, ballY: 1.8 }); if (f.racket) f.racket.visible = false; f.root.scale.setScalar(1); f.root.rotation.y = 0.28; scene.add(f.root);
+  const c2 = new THREE.PerspectiveCamera(24, 1, .1, 60); const h = portrait === 'machine' ? 1.1 : portrait === 'count' ? 1.8 : portrait === 'bride' ? 1.83 : portrait === 'clown' ? 1.96 : 1.93; c2.position.set(0, h, portrait === 'machine' ? 5.2 : portrait === 'bride' ? 1.9 : portrait === 'clown' ? 2.3 : 2.55); c2.lookAt(0, h, 0); r.render(scene, c2); } window.done = Math.round(performance.now() - t0);
 </script>

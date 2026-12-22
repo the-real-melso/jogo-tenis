@@ -2,6 +2,7 @@ import '@fontsource/mystery-quest/latin-400.css';
 import './style.css';
 import type { Hand } from './body';
 import type { Quality } from './game/art';
+import { PLACE_IDS } from './game/places';
 import { FOE_IDS, LEVEL_IDS, pick } from './game/rivals';
 import { calibrateMode } from './mode-calibrate';
 import { loadPhotos } from './game/photos';
@@ -32,6 +33,7 @@ const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input
 radio('hand', pick(['right', 'left'], load('hand'), 'right')).checked = true;
 radio('level', pick(LEVEL_IDS, load('level'), 'medium')).checked = true;
 radio('rival', pick(FOE_IDS, load('rival'), 'scarecrow')).checked = true;
+radio('place', pick(PLACE_IDS, load('place'), 'graveyard')).checked = true;
 radio('quality', pick(['high', 'low'], load('quality'), 'high')).checked = true;
 
 async function keepAwake() {
@@ -60,7 +62,7 @@ let skipped = false;
 
 async function enter(name: 'game' | 'test' | 'calib', camera: boolean, button: HTMLButtonElement) {
   unlockSound();
-  for (const n of ['hand', 'level', 'rival', 'quality']) save(n, chosen(n));
+  for (const n of ['hand', 'level', 'rival', 'quality', 'place']) save(n, chosen(n));
   const hand = chosen('hand') as Hand;
   const level = pick(LEVEL_IDS, chosen('level'), 'medium'), rival = pick(FOE_IDS, chosen('rival'), 'scarecrow');
   vision.setHand(hand);
@@ -76,7 +78,7 @@ async function enter(name: 'game' | 'test' | 'calib', camera: boolean, button: H
     $('start').hidden = true;
     const play = () => {
       show('game', 'preview');
-      mode = gameMode(vision, hand, level, rival, chosen('quality') as Quality, leave);
+      mode = gameMode(vision, hand, level, rival, chosen('quality') as Quality, pick(PLACE_IDS, chosen('place'), 'graveyard'), leave);
     };
     // Na primeira partida com a câmera, mede o jeito de bater de cada um.
     const calibrate = (next: () => void) => {

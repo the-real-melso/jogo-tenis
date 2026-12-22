@@ -14,12 +14,16 @@ const glslVec = (v: THREE.Vector3) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogRay;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor;\n varying vec3 vFogRay;\n uniform float fogDensity;\n#endif';
-THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+/** Cor da névoa acesa pela lua. Vale para os materiais compilados depois: chamar antes de montar a cena. */
+export function setHaze(c: [number, number, number]) {
+  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogD = length(vFogRay);
   float fogF = 1.0 - exp(-fogDensity * fogDensity * fogD * fogD);
   float fogM = 0.85 * pow(max(dot(vFogRay / fogD, ${glslVec(MOON)}), 0.0), 9.0);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, vec3(0.42, 0.235, 0.17), fogM), fogF);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, vec3(${c.map((v) => v.toFixed(4)).join(', ')}), fogM), fogF);
 #endif`;
+}
+setHaze([0.42, 0.235, 0.17]);
 
 export const NOISE = `
 float hash31(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }

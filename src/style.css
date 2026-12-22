@@ -69,6 +69,7 @@ h2:focus { outline: none; }
 #cue.hit { color: var(--ball); }
 #howto { bottom: 4px; font-size: .8125rem; color: var(--dim); }
 @media (orientation: portrait) { #score { left: 40%; } #score span { display: none; } }
+@media (orientation: landscape) and (max-width: 1000px) and (hover: hover) { #score { left: 36%; gap: 8px; padding-inline: 12px; } }
 fieldset img { width: 100%; max-width: 84px; aspect-ratio: 1; margin: -4px auto 0; display: block; }
 #over { min-width: min(30rem, 94vw); }
 #overFace { float: right; width: 112px; margin: -8px -4px 0 8px; }
@@ -85,7 +86,15 @@ fieldset span { background: #1b1338e6; }
 #big.step { font-size: clamp(1.6rem, 6vw, 3.4rem); padding-inline: 12px; }
 #calibrate { background: #1b1338e6; }
 #actions .pair button { padding-inline: 6px; }
-@media (max-width: 480px) { fieldset:has(img) { flex-wrap: wrap; } fieldset:has(img) label { flex-basis: 45%; } fieldset:has(img) legend { width: 100%; } }
+fieldset:has(img) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: relative; }
+/* Celular deitado: retrato ao lado do nome; a descrição do escolhido sobe para a linha do título. */
+@media (max-height: 480px) and (orientation: landscape) {
+  fieldset:has(img) label { position: static; }
+  fieldset:has(img) span { grid-template-columns: 40px auto; place-content: center start; align-items: center; gap: 4px; padding: 2px 4px; font-size: .875rem; }
+  fieldset:has(img) img { margin: 0; }
+  fieldset:has(img) small { display: none; }
+  fieldset:has(img) input:checked + span small { display: block; position: absolute; top: -24px; right: 0; }
+}
 #actions .pair button { flex: 1 1 auto; padding-inline: 6px; font-size: .9rem; background: #1b1338e6; }
 #overNews { margin-top: 8px; color: var(--ball); font-weight: 700; }
 #over .pair { margin-top: 12px; clear: both; }
@@ -111,7 +120,7 @@ kbd { display: inline-block; min-width: 2em; padding: 2px 8px; text-align: cente
   #start section { gap: 18px; }
   #start button { min-height: 52px; }
   #start button.main { font-size: 1.25rem; min-height: 60px; }
-  #start fieldset img { max-width: 132px; }
+  #start fieldset img { max-width: 96px; }
   #start fieldset span { padding: 10px; }
   #start fieldset label > span { cursor: pointer; }
   legend, .small { font-size: 1rem; }

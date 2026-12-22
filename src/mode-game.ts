@@ -1,6 +1,7 @@
 import type { Quality } from './game/art';
 import type { Hand } from './body';
 import { Match, type GameEvent } from './game/match';
+import type { PlaceId } from './game/places';
 import { levelFor, RIVALS, type FoeId, type LevelId } from './game/rivals';
 import { PLAN, Training, type Lesson } from './game/training';
 import { View } from './game/view';
@@ -27,7 +28,7 @@ const LESSON_TOUCH: Record<Lesson, string> = { ...LESSON, smash: 'Smash: arraste
 const LESSON_KEYS: Record<Lesson, string> = { ...LESSON, smash: 'Smash: Espaço quando a bola alta cair', lob: 'Lob: tecla L' };
 
 /** Partida contra a IA, ou treino com a máquina. Nada na tela julga o tempo do golpe: quem joga se guia pela bola. `vision` ligada = joga com o corpo; senão, teclas ou toque. */
-export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeId, quality: Quality, onExit: () => void) {
+export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeId, quality: Quality, place: PlaceId, onExit: () => void) {
   const training = foe === 'machine';
   const rival = training ? 'Máquina' : RIVALS[foe].name;
   const REASON = {
@@ -36,7 +37,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   };
   const canvas = $<HTMLCanvasElement>('court');
   const over = $<HTMLDialogElement>('over');
-  const view = new View(canvas, hand, foe, quality);
+  const view = new View(canvas, hand, foe, quality, place);
   const withCamera = vision.running;
   let match: Match;
   let live = true;
@@ -91,13 +92,10 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
 
   const count = (what: string) => { stats.shots[what] = (stats.shots[what] ?? 0) + 1; };
   function showScore() {
-    if (match instanceof Training) {
-      setText('scoreMe', String(match.onTarget));
-      setText('scoreCpu', String(PLAN.length - match.count));
-      return;
-    }
-    setText('scoreMe', String(match.score.me));
-    setText('scoreCpu', String(match.score.cpu));
+    const [me, cpu] = (match instanceof Training ? [match.onTarget, PLAN.length - match.count] : [match.score.me, match.score.cpu]).map(String);
+    setText('scoreMe', me);
+    setText('scoreCpu', cpu);
+    view.score(me, cpu);
   }
 
   function start() {

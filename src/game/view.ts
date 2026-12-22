@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Hand } from '../body';
 import type { Stroke } from '../swing';
-import { BALL_GREEN, disposeScene, glow, type Quality } from './art';
+import { BALL_GREEN, disposeScene, glow, setHaze, type Quality } from './art';
 import { Figure } from './characters';
 import { Machine } from './machine';
 import type { Kind } from './match';
@@ -13,12 +13,32 @@ import type { Target } from './training';
 import { releasePhotos } from './photos';
 import { Post } from './post';
 import { makeSky } from './sky';
-import { Sparks, World } from './world';
+import { Graveyard } from './graveyard';
+import { MOODS, type PlaceId } from './places';
+import { Stadium } from './stadium';
+import type { Place } from './place';
+import { Sparks } from './sparks';
 
 /** A bola é desenhada maior que a real para ser vista a 2 m da tela. */
-const BALL_SIZE = 0.16;
+const BALL_SIZE = 0.145;
 const TRAIL = 14;
-const FOV = 44;
+/** O adversário joga no escuro do fundo: fica fora da névoa e ganha luz de frente, para ser lido de longe. */
+function spotlight(root: THREE.Object3D) {
+  const seen = new Set<THREE.MeshStandardMaterial>();
+  root.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat()) if (m instanceof THREE.MeshStandardMaterial) seen.add(m); });
+  for (const m of seen) {
+    const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.fog = false;
+    m.onBeforeCompile = (sh, r) => {
+      before.call(m, sh, r);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * 1.45 + diffuseColor.rgb * (0.10 + 0.42 * max(0.0, dot(normal, normalize(vec3(-0.35, 0.45, 0.8)))));\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => `${key}|foe`;
+  }
+}
+/** Alta e um pouco longe, com lente fechada: a quadra enche a tela e o fundo continua visível. */
+const CAMERA = { y: 6.6, z: 26.2, tilt: 0.176 };
+const FOV = 37;
 /** O que este aparelho aguentou na última partida: a próxima já começa daí, sem engasgar de novo. */
 const learned = { quality: 0, plain: false, capped: false };
 
@@ -26,7 +46,7 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 2, 0.3, 400);
-  private world: World;
+  private world: Place;
   private sky: ReturnType<typeof makeSky>;
   private post: Post | null = null;
   private moon = new THREE.DirectionalLight(0xffc08a, 2.5);
@@ -41,6 +61,7 @@ export class View {
   private shake = 0;
   private flash = 0;
   private camX = 0;
+  private camZ = CAMERA.z;
   private fov = FOV;
   /** Resolução do desenho; cai sozinha se o aparelho não der conta. */
   private quality = learned.quality || (DESKTOP ? Math.min(devicePixelRatio, 2, Math.sqrt(6e6 / (innerWidth * innerHeight))) : Math.min(devicePixelRatio, 1.75));
@@ -51,19 +72,23 @@ export class View {
   private before = 0; // resolução antes da primeira queda, se ela foi por isso
   private effects = false;
 
-  constructor(canvas: HTMLCanvasElement, hand: Hand, foe: FoeId, q: Quality) {
+  constructor(canvas: HTMLCanvasElement, hand: Hand, foe: FoeId, q: Quality, place: PlaceId = 'graveyard') {
+    const mood = MOODS[place];
+    setHaze(mood.haze);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const { renderer: r, scene, moon } = this;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.3;
-    this.sky = makeSky(r, q === 'high');
+    this.sky = makeSky(r, q === 'high', mood);
     scene.environment = this.sky.env;
-    scene.environmentIntensity = 1.9;
-    scene.fog = new THREE.FogExp2(0x141325, 0.0125);
-    this.world = new World(q);
+    scene.environmentIntensity = mood.ambient;
+    scene.fog = new THREE.FogExp2(mood.fog, mood.density);
+    this.world = place === 'stadium' ? new Stadium(q) : new Graveyard(q);
     // A luz vem do lado da lua, só que mais alta que ela, para as sombras caberem na quadra.
+    moon.color.set(mood.key);
+    moon.intensity = mood.keyPower;
     moon.position.set(11, 14, -26);
-    const front = new THREE.DirectionalLight(q === 'high' ? 0xa9b4e6 : 0x93a9ff, q === 'high' ? 1.05 : 0.95);
+    const front = new THREE.DirectionalLight(mood.front, mood.frontPower);
     front.position.set(-9, 12, 20);
     scene.add(this.sky.dome, moon, front);
     if (q === 'high') {
@@ -73,7 +98,7 @@ export class View {
       moon.shadow.bias = -0.0006;
       moon.shadow.normalBias = 0.035;
       moon.shadow.radius = 3;
-      Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -15, near: 5, far: 62 });
+      Object.assign(moon.shadow.camera, { left: -20, right: 20, top: 18, bottom: -17, near: 5, far: 62 });
       this.effects = true;
       if (learned.plain) moon.castShadow = false;
       else this.post = new Post();
@@ -88,6 +113,7 @@ export class View {
     else for (const b of [this.ball, ...this.trail]) (b.material as THREE.MeshBasicMaterial).toneMapped = false;
     this.me = new Figure('hero', -1, hand === 'right' ? 1 : -1, q);
     this.cpu = foe === 'machine' ? new Machine(q) : new Figure(foe, 1, 1, q);
+    spotlight(this.cpu.root);
     // Alvo do treino: âmbar, para o verde continuar sendo só da bola.
     for (const [r0, r1, o] of [[0.9, 1, 0.95], [0.42, 0.5, 0.7], [0, 1, 0.16]]) this.ring.add(new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2), basic(0xffa63a, o)));
     this.ring.position.y = 0.035;
@@ -110,7 +136,9 @@ export class View {
   }
   whiff(stroke: Stroke) { this.me.swing(stroke); }
   bounce(at: { x: number; y: number; z: number }) { this.sparks.burst(at, 7, false); }
+  score(me: string, cpu: string) { this.world.score(me, cpu); }
   mood(winner: 'me' | 'cpu' | null) {
+    if (winner) this.world.cheer(winner === 'me');
     this.me.mood = !winner ? 'play' : winner === 'me' ? 'cheer' : 'sad';
     this.cpu.mood = !winner ? 'play' : winner === 'cpu' ? 'cheer' : 'sad';
   }
@@ -148,8 +176,10 @@ export class View {
     this.shake = Math.max(0, this.shake - dt * 0.6);
     const jolt = () => (Math.random() - 0.5) * this.shake;
     this.camX += (m.me.x * 0.35 - this.camX) * Math.min(1, dt * 5);
-    this.camera.position.set(this.camX + jolt(), 5.2 + jolt(), 23.4);
-    this.camera.lookAt(this.camX * 0.55, 0.95, 2);
+    // Quem recua muito para defender um lob não pode sair por baixo da tela.
+    this.camZ += (CAMERA.z + Math.max(0, m.me.z - 12.4) - this.camZ) * Math.min(1, dt * 4);
+    this.camera.position.set(this.camX + jolt(), CAMERA.y + jolt(), this.camZ);
+    this.camera.lookAt(this.camX * 0.6, CAMERA.y - 25 * CAMERA.tilt, this.camZ - 25);
     if (shot) {
       this.camera.position.set(shot.from.x + jolt(), shot.from.y + jolt(), shot.from.z);
       this.camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
@@ -195,7 +225,7 @@ export class View {
     this.post?.resize(px.x, px.y);
     this.camera.aspect = w / h;
     // Em pé, abre o ângulo para a quadra caber na largura.
-    this.fov = this.camera.fov = w / h > 1.3 ? FOV : Math.min(80, FOV * (1.3 / (w / h)));
+    this.fov = this.camera.fov = w / h > 1.5 ? FOV : Math.min(80, FOV * (1.5 / (w / h)));
     this.camera.updateProjectionMatrix();
   }
 
