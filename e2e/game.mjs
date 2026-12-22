@@ -13,7 +13,7 @@ const phone = { viewport: { width: 844, height: 390 }, hasTouch: true };
 async function open(args = []) {
   const browser = await chromium.launch({ args });
   const page = await (await browser.newContext(phone)).newPage();
-  page.on('pageerror', (e) => check('sem erro na página', false, e.message));
+  page.on('pageerror', (e) => check('sem erro na página', false, e.message + ' ' + (e.stack ?? '').split('\n').slice(1, 3).join(' ')));
   await page.goto(url);
   return { browser, page };
 }
@@ -34,7 +34,8 @@ async function keyboard() {
   await page.waitForFunction(() => match.receiver === 'me' && match.phase === 'rally', null, { timeout: 15000 });
   const fire = () => page.evaluate(() => new Promise((done) => {
     const f = () => {
-      if (match.time < match.contact.time - 0.02) return requestAnimationFrame(f);
+      if (match.canServe) dispatchEvent(new KeyboardEvent('keydown', { key: 'f' })); // o ponto pode ter acabado: espera a próxima bola
+      if (match.receiver !== 'me' || !match.contact || match.time < match.contact.time - 0.02) return requestAnimationFrame(f);
       const cue = document.getElementById('cue').textContent;
       dispatchEvent(new KeyboardEvent('keydown', { key: match.side[0] }));
       done([match.receiver, cue]);
