@@ -1,0 +1,87 @@
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [camera.mjpeg]
+// O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [shots = '.', camera] = process.argv.slice(2);
+const server = await preview({ preview: { port: 4198 } });
+const url = server.resolvedUrls.local[0] + '?debug&cpu';
+let failed = false;
+const check = (label, ok, info = '') => { if (!ok) failed = true; console.log(ok ? 'OK   ' : 'FALHA', label, info); };
+const phone = { viewport: { width: 844, height: 390 }, hasTouch: true };
+
+async function open(args = []) {
+  const browser = await chromium.launch({ args });
+  const page = await (await browser.newContext(phone)).newPage();
+  page.on('pageerror', (e) => check('sem erro na página', false, e.message));
+  await page.goto(url);
+  return { browser, page };
+}
+
+async function keyboard() {
+  const { browser, page } = await open();
+  await page.click('#nocam');
+  await page.waitForFunction(() => match.canServe);
+  await page.screenshot({ path: `${shots}/g-saque.png` });
+  await page.keyboard.press('f');
+  // Rebate a primeira bola pelo teclado, em tempo real.
+  await page.waitForFunction(() => match.receiver === 'me' && match.phase === 'rally', null, { timeout: 15000 });
+  await page.waitForFunction(() => match.contact.time - match.time < 0.5, null, { polling: 'raf' });
+  await page.screenshot({ path: `${shots}/g-troca.png` });
+  const fire = () => page.evaluate(() => new Promise((done) => {
+    const f = () => {
+      if (match.time < match.contact.time - 0.02) return requestAnimationFrame(f);
+      dispatchEvent(new KeyboardEvent('keydown', { key: match.side[0] }));
+      done(match.receiver);
+    };
+    f();
+  }));
+  check('tecla rebate a bola', (await fire()) === 'cpu');
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: `${shots}/g-batida.png` });
+  // Acelera o resto da partida.
+  await page.evaluate(() => {
+    const m = match;
+    let plan = null, at = 0;
+    for (let i = 0; i < 120 * 1200 && m.phase !== 'over'; i++) {
+      m.step(1 / 120);
+      if (m.canServe) m.swing('forehand', 0.5, 0);
+      if (m.phase !== 'rally' || m.receiver !== 'me' || !m.contact) continue;
+      if (plan !== m.contact) { plan = m.contact; at = m.contact.time + Math.sin(i) * 0.17; }
+      if (at && m.time >= at) { at = 0; m.swing(m.side, 0.5, 0); }
+    }
+  });
+  await page.waitForSelector('#over[open]');
+  check('partida termina com vencedor', /Você (venceu|perdeu)/.test(await page.textContent('#overTitle')), await page.textContent('#overScore'));
+  console.log(await page.textContent('#overReport'));
+  await page.screenshot({ path: `${shots}/g-fim.png` });
+  await page.click('#again');
+  check('jogar de novo zera o placar', (await page.textContent('#scoreMe')) === '0');
+  await page.click('#exit');
+  check('sair volta ao início', await page.isVisible('#start'));
+  await page.click('#nocam');
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${shots}/g-retrato.png` });
+  await browser.close();
+}
+
+async function withCamera() {
+  const { browser, page } = await open(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`]);
+  await page.click('#play');
+  await page.waitForSelector('#game:not([hidden])', { timeout: 60000 });
+  await page.waitForFunction(() => match.phase !== 'serve', null, { timeout: 30000 });
+  check('golpe na câmera saca', true);
+  await page.screenshot({ path: `${shots}/g-camera.png` });
+  await page.waitForFunction(() => document.getElementById('cue').textContent === 'Pausado', null, { timeout: 40000 });
+  const t0 = await page.evaluate(() => match.time);
+  await page.waitForTimeout(1500);
+  check('fora do quadro pausa a partida', (await page.evaluate(() => match.time)) === t0);
+  await page.screenshot({ path: `${shots}/g-pausa.png` });
+  await page.waitForFunction((t) => match.time > t, t0, { timeout: 30000 });
+  check('voltar ao quadro retoma', true);
+  await browser.close();
+}
+await Promise.all([keyboard(), camera && withCamera()]);
+await server.close();
+process.exitCode = failed ? 1 : 0;

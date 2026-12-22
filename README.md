@@ -3,7 +3,7 @@
 Tênis no navegador, sem controle: a câmera lê o movimento do braço.
 Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 
-**Etapa atual: 1, teste da câmera.**
+**Etapa atual: 2, quadra sem enfeite.** Regras em `src/game/match.ts`, desenho em `src/game/view.ts`, balanceamento em `LEVELS`.
 
     npm install
     npm run dev      # desenvolvimento
@@ -14,3 +14,4 @@ Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 - `?cpu` no endereço desliga a GPU, para celulares em que ela falha.
 - A imagem é analisada no aparelho. O MediaPipe tenta enviar métricas de uso ao Google; a política de segurança (CSP) em `index.html` bloqueia. Não a afrouxe sem necessidade.
 - `node e2e/check.mjs destro.mjpeg canhoto.mjpeg` testa no Chromium com vídeos no lugar da câmera (precisa do Playwright; os vídeos devem repetir forehand e backhand alternados).
+- `node e2e/game.mjs pasta camera.mjpeg` joga uma partida no Chromium e testa a pausa. `?debug` no endereço expõe `match` no console.

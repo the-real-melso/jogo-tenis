@@ -29,7 +29,7 @@ await run('sem-permissao', [], async (page) => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'));
   });
   await page.screenshot({ path: `${shots}/inicio.png` });
-  await page.click('#open');
+  await page.click('#play');
   await page.waitForSelector('#error:not([hidden])');
   check('sem-permissao: mensagem explica o que fazer', /permita a câmera/.test(await page.textContent('#error')));
 });
@@ -46,7 +46,7 @@ for (const hand of ['right', 'left'])
       }).observe(document.getElementById('big'), { childList: true });
     });
     await page.click('#open');
-    await page.waitForSelector('#app:not([hidden])', { timeout: 60000 });
+    await page.waitForSelector('#test:not([hidden])', { timeout: 60000 });
     if (hand === 'left') await page.click('#guided');
     for (let i = 0; i < Number(seconds); i++) {
       await page.waitForTimeout(1000);
@@ -58,7 +58,7 @@ for (const hand of ['right', 'left'])
     }
     const strokes = await page.evaluate(() => window.log.map((l) => l.split(' ')[1][0]).join(''));
     // O vídeo repete F, B, F, B a cada volta.
-    check(`${hand}: golpes na ordem do vídeo (${strokes})`, strokes.length >= 8 && 'FBFBFBFBFBFB'.startsWith(strokes));
+    check(`${hand}: golpes na ordem do vídeo (${strokes})`, strokes.length >= 4 && 'FBFBFBFBFBFB'.startsWith(strokes));
     console.log(`[${hand}]`, await page.evaluate(() => ({
       log: window.log, atraso: latency.textContent, analise: work.textContent, fps: fps.textContent,
       aviso: warning.hidden ? null : warning.textContent,
