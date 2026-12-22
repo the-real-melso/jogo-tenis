@@ -17,8 +17,8 @@
 <main id="start">
   <section id="intro">
     <h1>Tênis com câmera</h1>
-    <p>Apoie o celular deitado a 2 metros, com a tela para você. A câmera precisa ver da cabeça ao quadril.</p>
-    <p>Bata quando a bola chegar à raquete: um pouco antes cruza, um pouco depois vai na paralela. Sem câmera, arraste o dedo para onde a bola deve ir.</p>
+    <p id="introPlace">Apoie o celular deitado a 2 metros, com a tela para você. A câmera precisa ver da cabeça ao quadril.</p>
+    <p id="introHit">Bata quando a bola chegar à raquete: um pouco antes cruza, um pouco depois vai na paralela. Sem câmera, arraste o dedo para onde a bola deve ir.</p>
   </section>
   <section id="choices">
     <fieldset>
@@ -59,9 +59,19 @@
 <main id="game" hidden>
   <canvas id="court"></canvas>
   <div id="score"><span id="meName">Você</span> <b id="scoreMe">0</b><b id="scoreCpu">0</b> <span id="rivalName">Rival</span></div>
-  <div id="corner"><button id="music"></button><button id="exit">Sair</button></div>
+  <div id="corner"><button id="pause" hidden>Pausar</button><button id="full" hidden></button><button id="music"></button><button id="exit">Sair</button></div>
   <div id="preview" hidden></div>
   <div id="cue" role="status"></div>
+  <dl id="help" hidden>
+    <div><dt><kbd>Espaço</kbd></dt><dd>bate, saca ou faz o smash</dd></div>
+    <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>segure para mirar; sem seta, vai reto</dd></div>
+    <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>segure para topspin ou slice</dd></div>
+    <div><dt><kbd>Shift</kbd></dt><dd>segure para bater forte</dd></div>
+    <div><dt><kbd>L</kbd></dt><dd>lob</dd></div>
+    <div><dt><kbd>F</kbd> <kbd>B</kbd></dt><dd>forehand ou backhand, escolhendo o lado</dd></div>
+    <div><dt><kbd>P</kbd> <kbd>M</kbd></dt><dd>pausa e música</dd></div>
+    <div><dt>Mouse</dt><dd>arraste para onde a bola deve ir; para baixo, slice; desça e suba, lob</dd></div>
+  </dl>
   <p id="howto"></p>
   <p id="replayLabel"></p>
   <button id="replaySkip">Pular</button>

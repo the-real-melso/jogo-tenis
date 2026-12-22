@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | alta | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | alta | computador | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -10,9 +10,9 @@ let failed = false;
 const check = (label, ok, info = '') => { if (!ok) failed = true; console.log(ok ? 'OK   ' : 'FALHA', label, info); };
 const phone = { viewport: { width: 844, height: 390 }, hasTouch: true };
 
-async function open(args = []) {
+async function open(args = [], device = phone) {
   const browser = await chromium.launch({ args });
-  const page = await (await browser.newContext(phone)).newPage();
+  const page = await (await browser.newContext(device)).newPage();
   page.on('pageerror', (e) => check('sem erro na página', false, e.message + ' ' + (e.stack ?? '').split('\n').slice(1, 3).join(' ')));
   await page.goto(url);
   return { browser, page };
@@ -116,9 +116,10 @@ async function training() {
       match.step(1 / 120);
       if (match.phase !== 'rally' || match.receiver !== 'me' || !match.contact || match.contact === done || match.time < match.contact.time) continue;
       done = match.contact;
-      const key = match.high ? 's' : match.lesson === 'lob' ? 'l' : match.side[0];
+      const key = match.high ? ' ' : match.lesson === 'lob' ? 'l' : match.side[0];
       if (i % 2) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
       dispatchEvent(new KeyboardEvent('keydown', { key }));
+      dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
     }
   });
   await page.waitForSelector('#over[open]');
@@ -242,6 +243,51 @@ async function highQuality() {
   check('Alta: abre mesmo sem os materiais', true);
   await browser.close();
 }
-await (camera === 'alta' ? highQuality() : camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
+/** Computador: teclado com mira, pausa, janela sem foco e botões. */
+async function desktop() {
+  const { browser, page } = await open([], { viewport: { width: 1280, height: 720 } });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${shots}/g-pc-inicio.png` });
+  await page.click('text=Leve');
+  await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
+  await page.waitForFunction(() => match.canServe && /Espaço/.test(document.getElementById('cue').textContent), null, { timeout: 20000 });
+  check('pede Espaço para sacar', true);
+  await page.evaluate(() => { window.calls = []; const old = match.swing.bind(match); match.swing = (...a) => { calls.push(a); old(...a); }; });
+  await page.keyboard.press('Space');
+  check('Espaço saca reto', await page.evaluate(() => calls[0][0] === 'overhead' && calls[0][4] === 0), await page.evaluate(() => JSON.stringify(calls[0])));
+  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('ArrowUp'); await page.keyboard.down('Shift');
+  await page.keyboard.press('Space');
+  for (const k of ['ArrowLeft', 'ArrowUp', 'Shift']) await page.keyboard.up(k);
+  const c = await page.evaluate(() => calls.at(-1));
+  check('setas miram, dão efeito e Shift bate forte', c[4] === -0.9 && c[3] === 0.8 && c[1] === 0.9, JSON.stringify(c));
+  await page.waitForTimeout(500);
+  await page.keyboard.press('b');
+  check('soltar a seta volta ao normal', await page.evaluate(() => calls.at(-1)[4] === undefined && calls.at(-1)[3] === 0));
+  await page.keyboard.press('p');
+  const still = async () => { const t = await page.evaluate(() => match.time); await page.waitForTimeout(600); return t === await page.evaluate(() => match.time); };
+  check('P pausa e mostra as teclas', await page.isVisible('#help') && await still());
+  await page.screenshot({ path: `${shots}/g-pc-pausa.png` });
+  await page.keyboard.press('p');
+  await page.waitForTimeout(1600);
+  check('P continua', await page.isHidden('#help') && !(await still()));
+  await page.evaluate(() => dispatchEvent(new Event('blur')));
+  check('janela sem foco pausa', await still());
+  await page.keyboard.press('Space');
+  check('Espaço também continua', await page.isHidden('#help'));
+  await page.click('#music');
+  const n = await page.evaluate(() => calls.length), music = await page.textContent('#music');
+  await page.waitForTimeout(1300);
+  await page.keyboard.press('Space');
+  check('depois de clicar num botão, Espaço ainda bate', await page.evaluate(() => calls.length) === n + 1 && await page.textContent('#music') === music);
+  check('tem tela cheia', await page.isVisible('#full'));
+  await page.click('#full');
+  await page.waitForFunction(() => /Sair da tela/.test(document.getElementById('full').textContent), null, { timeout: 5000 });
+  check('tela cheia liga', true);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${shots}/g-pc-jogo.png` });
+  await browser.close();
+}
+await (camera === 'computador' ? desktop() : camera === 'alta' ? highQuality() : camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

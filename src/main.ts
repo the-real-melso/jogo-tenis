@@ -10,14 +10,19 @@ import { showRecords } from './mode-records';
 import { testMode } from './mode-test';
 import { offline } from './offline';
 import { unlockSound } from './sound';
-import { $, load, save } from './util';
+import { $, DESKTOP, load, save } from './util';
 import { Vision } from './vision';
 
-type Mode = { key(k: string): void; stop(): void };
+type Mode = { key(k: string, e: KeyboardEvent): void; stop(): void };
 
 const vision = new Vision($<HTMLVideoElement>('video'), $<HTMLCanvasElement>('overlay'));
 if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { vision });
 let mode: Mode | null = null;
+if (DESKTOP) {
+  $('nocam').textContent = 'Teclado ou mouse';
+  $('introPlace').textContent = 'Com a câmera, fique a 2 metros do computador. Ela precisa ver da cabeça ao quadril.';
+  $('introHit').textContent = 'Bata quando a bola chegar à raquete: um pouco antes cruza, um pouco depois vai na paralela. Sem câmera, use o teclado (Espaço bate, setas miram) ou arraste com o mouse para onde a bola deve ir.';
+}
 const buttons = ['play', 'open', 'nocam', 'calibrate'].map((id) => $<HTMLButtonElement>(id));
 const labels = buttons.map((b) => b.textContent!);
 
@@ -103,7 +108,7 @@ async function showOffline() {
   const ready = await offline.ready();
   $('offline').hidden = !ready;
   $('offline').textContent = ready === 'all' ? 'Pronto para jogar sem internet, com ou sem câmera.'
-    : ready ? 'Pronto para jogar sem internet com o dedo. Para a câmera, abra-a uma vez com internet.' : '';
+    : ready ? `Pronto para jogar sem internet com ${DESKTOP ? 'mouse e teclado' : 'o dedo'}. Para a câmera, abra-a uma vez com internet.` : '';
 }
 offline.start(showOffline);
 
@@ -116,7 +121,7 @@ $('openRecords').onclick = showRecords;
 $('recordsClose').onclick = () => $<HTMLDialogElement>('records').close();
 $('testExit').onclick = leave;
 
-addEventListener('keydown', (e) => { if (!e.repeat) mode?.key(e.key.toLowerCase()); });
+addEventListener('keydown', (e) => { if (!e.repeat) mode?.key(e.key.toLowerCase(), e); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !mode) return;
   void keepAwake();

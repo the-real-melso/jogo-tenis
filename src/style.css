@@ -99,3 +99,26 @@ th { color: var(--dim); }
 .replaying #replayLabel { display: block; left: max(16px, env(safe-area-inset-left)); bottom: 12px; font: 700 clamp(1.4rem, 6vh, 2.4rem)/1 var(--title); text-shadow: 0 2px 10px #000; }
 .replaying #replaySkip { display: block; right: max(12px, env(safe-area-inset-right)); bottom: 12px; background: #15102ad9; }
 .replaying :is(#score, #corner, #preview, #cue, #howto) { visibility: hidden; }
+kbd { display: inline-block; min-width: 2em; padding: 2px 8px; text-align: center; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+#help { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); width: min(38rem, 92vw); max-height: 64vh; overflow: auto; padding: 14px 20px; border: 1px solid var(--line); border-radius: 12px; background: #15102aee; }
+#help div { justify-content: flex-start; gap: 16px; padding: 6px 0; }
+#help dt { flex: 0 0 8rem; }
+#help dd { font-weight: 400; }
+@media (min-width: 1000px) and (min-height: 620px) {
+  body:has(#start:not([hidden])) { background: linear-gradient(90deg, #150f2ee6 0, #150f2e99 50%, #150f2e59 100%) fixed, url('/photos/fundo.webp') center / cover no-repeat fixed, #1a1238; }
+  #start { box-sizing: border-box; min-height: 100dvh; max-width: 78rem; grid-template-rows: auto auto; align-content: center; gap: 24px 64px; padding: 32px 40px; font-size: 1.125rem; }
+  #start h1 { font-size: 4.5rem; margin-bottom: 8px; }
+  #start section { gap: 18px; }
+  #start button { min-height: 52px; }
+  #start button.main { font-size: 1.25rem; min-height: 60px; }
+  #start fieldset img { max-width: 132px; }
+  #start fieldset span { padding: 10px; }
+  #start fieldset label > span { cursor: pointer; }
+  legend, .small { font-size: 1rem; }
+  fieldset small { font-size: .9375rem; }
+  #howto { font-size: 1.0625rem; bottom: 16px; color: var(--ink); }
+  #over { font-size: 1.125rem; min-width: 38rem; padding: 24px; }
+  #overFace { width: 150px; }
+  #records { min-width: 40rem; padding: 24px; }
+}
+button { cursor: pointer; }

@@ -7,6 +7,7 @@ import { Machine } from './machine';
 import type { Kind } from './match';
 import type { Scene } from './replay';
 import type { FoeId } from './rivals';
+import { DESKTOP } from '../util';
 import type { Vec } from './physics';
 import type { Target } from './training';
 import { releasePhotos } from './photos';
@@ -42,7 +43,9 @@ export class View {
   private camX = 0;
   private fov = FOV;
   /** Resolução do desenho; cai sozinha se o aparelho não der conta. */
-  private quality = learned.quality || Math.min(devicePixelRatio, 1.75);
+  private quality = learned.quality || (DESKTOP ? Math.min(devicePixelRatio, 2, Math.sqrt(6e6 / (innerWidth * innerHeight))) : Math.min(devicePixelRatio, 1.75));
+  /** Abaixo desta resolução compensa mais tirar os efeitos. Num monitor comum a escala já começa em 1. */
+  private readonly floor = Math.min(1, devicePixelRatio * 0.7);
   private slow = 0;
   private steady = 0; // s seguidos travado em 30 quadros/s
   private before = 0; // resolução antes da primeira queda, se ela foi por isso
@@ -66,7 +69,7 @@ export class View {
     if (q === 'high') {
       r.shadowMap.enabled = moon.castShadow = true;
       r.shadowMap.type = THREE.PCFShadowMap;
-      moon.shadow.mapSize.set(2048, 2048);
+      moon.shadow.mapSize.setScalar(DESKTOP ? 4096 : 2048);
       moon.shadow.bias = -0.0006;
       moon.shadow.normalBias = 0.035;
       moon.shadow.radius = 3;
@@ -171,7 +174,7 @@ export class View {
     if (this.steady > 1.5 && !this.before) this.before = this.quality;
     else if (this.steady > 1.5 && this.before > 0) { learned.capped = true; this.quality = learned.quality = this.before; return; }
     else this.before = -1;
-    if (this.post && this.quality <= 1) {
+    if (this.post && this.quality <= this.floor) {
       // Primeiro a resolução, depois as sombras e o tratamento de filme.
       this.post.dispose();
       this.post = null;

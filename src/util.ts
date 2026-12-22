@@ -3,6 +3,9 @@ import type { Shot } from './swing';
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const NAME: Record<Shot, string> = { forehand: 'FOREHAND', backhand: 'BACKHAND', overhead: 'POR CIMA', lob: 'LOB' };
 
+/** Mouse e teclado, em vez de dedo. */
+export const DESKTOP = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 export function load(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 export function save(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* modo privado */ } }
 export function median(a: number[]) { return a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null; }
