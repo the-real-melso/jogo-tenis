@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
-import { LEVELS, Match, type GameEvent } from '../src/game/match';
+import { levelFor } from '../src/game/rivals';
+import { Match, type GameEvent } from '../src/game/match';
 
 const DT = 1 / 120;
 function setup(hand: 'right' | 'left' = 'right', seed = 3) {
   const events: GameEvent[] = [];
-  const m = new Match({ hand, seed, level: { ...LEVELS.medium, error: 0 }, onEvent: (e) => events.push(e) });
+  const m = new Match({ hand, seed, level: { ...levelFor('medium', 'scarecrow'), error: 0 }, onEvent: (e) => events.push(e) });
   const until = (f: () => boolean, max = 20) => {
     for (let t = 0; t < max; t += DT) { if (f()) return true; m.step(DT); }
     return false;

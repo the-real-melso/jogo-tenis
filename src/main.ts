@@ -1,5 +1,6 @@
 import './style.css';
 import type { Hand } from './body';
+import { LEVEL_IDS, pick, RIVAL_IDS } from './game/rivals';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
 import { unlockSound } from './sound';
@@ -13,7 +14,12 @@ let mode: Mode | null = null;
 const buttons = ['play', 'open', 'nocam'].map((id) => $<HTMLButtonElement>(id));
 const labels = buttons.map((b) => b.textContent!);
 
-document.querySelector<HTMLInputElement>(`input[value=${load('hand') === 'left' ? 'left' : 'right'}]`)!.checked = true;
+/** Opções da tela inicial, lembradas neste aparelho. */
+const radio = (name: string, value: string) => document.querySelector<HTMLInputElement>(`input[name=${name}][value=${value}]`)!;
+const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
+radio('hand', pick(['right', 'left'], load('hand'), 'right')).checked = true;
+radio('level', pick(LEVEL_IDS, load('level'), 'medium')).checked = true;
+radio('rival', pick(RIVAL_IDS, load('rival'), 'scarecrow')).checked = true;
 
 async function keepAwake() {
   try { await navigator.wakeLock?.request('screen'); } catch { /* opcional */ }
@@ -25,8 +31,9 @@ function showError(text: string | null) {
 
 async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonElement) {
   unlockSound();
-  const hand = document.querySelector<HTMLInputElement>('input[name=hand]:checked')!.value as Hand;
-  save('hand', hand);
+  for (const n of ['hand', 'level', 'rival']) save(n, chosen(n));
+  const hand = chosen('hand') as Hand;
+  const level = pick(LEVEL_IDS, chosen('level'), 'medium'), rival = pick(RIVAL_IDS, chosen('rival'), 'scarecrow');
   vision.setHand(hand);
   showError(null);
   buttons.forEach((b) => (b.disabled = true));
@@ -39,7 +46,7 @@ async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonE
     $('preview').hidden = !vision.running;
     if (vision.running) vision.resume();
     void keepAwake();
-    mode = name === 'game' ? gameMode(vision, hand, leave) : testMode(vision, hand === 'right' ? 'direita' : 'esquerda');
+    mode = name === 'game' ? gameMode(vision, hand, level, rival, leave) : testMode(vision, hand === 'right' ? 'direita' : 'esquerda');
   } catch (e) {
     console.error(e);
     $('start').hidden = false;

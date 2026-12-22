@@ -3,6 +3,7 @@ import type { Hand } from '../body';
 import type { Stroke } from '../swing';
 import type { Match, Runner } from './match';
 import { COURT } from './physics';
+import type { RivalId } from './rivals';
 
 const BALL_GREEN = 0xb6ff3c;
 /** A bola é desenhada maior que a real para ser vista a 2 m da tela. */
@@ -16,6 +17,7 @@ class Figure {
   private swingT = 1;
   private side = 1;
   private stride = 0;
+  private back = 0;
 
   /** `facing` = -1 olha para o fundo (jogador), 1 olha para nós. */
   constructor(color: number, private facing: number, private hand: number) {
@@ -52,19 +54,45 @@ class Figure {
     this.swingT = 0;
   }
 
-  update(r: Runner, dt: number) {
+  /** `ready`: a bola vem para cá, então arma a raquete para trás. */
+  update(r: Runner, dt: number, ready: boolean) {
     this.root.position.set(r.x, 0, r.z);
     this.root.rotation.z = -r.vx * 0.03;
     const speed = Math.hypot(r.vx, r.vz);
     this.stride += speed * dt * 3.2;
     this.legs.forEach((l, i) => (l.rotation.x = Math.sin(this.stride + i * Math.PI) * Math.min(0.8, speed * 0.2)));
     this.swingT = Math.min(1, this.swingT + dt / 0.32);
-    // Do lado e um pouco atrás → cruza pela frente do corpo.
+    this.back += ((ready ? 1 : 0) - this.back) * Math.min(1, dt * 7);
+    // Lá de trás → cruza pela frente do corpo.
     const e = 1 - (1 - this.swingT) ** 3;
     const active = this.swingT < 1;
-    const sweep = active ? (e * 2.6 - 0.6) * this.side : 0;
+    const sweep = (active ? e * 2.9 - 0.9 : this.back * -0.9) * this.side;
     this.arm.rotation.y = -this.facing * sweep + (this.side > 0 ? 0 : Math.PI);
-    this.arm.rotation.z = active ? 0 : 0.35;
+    this.arm.rotation.z = active ? 0 : 0.35 * (1 - this.back);
+  }
+}
+
+const RIVAL_COLOR: Record<RivalId, number> = { scarecrow: 0xe0a040, count: 0xc4304a, digger: 0x4fa3a0 };
+
+/** Silhueta provisória de cada adversário; o visual definitivo é da Etapa 4. */
+function dress(root: THREE.Group, rival: RivalId) {
+  const add = (g: THREE.BufferGeometry, color: number, y: number, z = 0) => {
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+    m.position.set(0, y, z);
+    root.add(m);
+    return m;
+  };
+  if (rival === 'scarecrow') {
+    add(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 18), 0xc98b2e, 1.85); // chapéu de palha
+    add(new THREE.ConeGeometry(0.2, 0.34, 14), 0xc98b2e, 2.02);
+    add(new THREE.CylinderGeometry(0.2, 0.34, 0.3, 9), 0xb5702a, 0.8); // barra desfiada
+  } else if (rival === 'count') {
+    add(new THREE.ConeGeometry(0.52, 1.35, 16, 1, true), 0x6b1530, 0.86, -0.1); // capa
+    for (const s of [-1, 1]) add(new THREE.ConeGeometry(0.1, 0.42, 6), 0x6b1530, 1.68, -0.1).position.x = s * 0.24; // gola
+  } else {
+    root.scale.set(1.12, 1.15, 1.12);
+    add(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 16), 0x23364a, 1.84); // cartola
+    add(new THREE.CylinderGeometry(0.17, 0.19, 0.36, 16), 0x23364a, 2.02);
   }
 }
 
@@ -75,14 +103,12 @@ export class View {
   private ball: THREE.Mesh;
   private shadow: THREE.Mesh;
   private trail: THREE.Mesh[] = [];
-  private ring: THREE.Mesh;
-  private target: THREE.Mesh;
   private me: Figure;
   private cpu: Figure;
   private shake = 0;
   private flash = 0;
 
-  constructor(canvas: HTMLCanvasElement, hand: Hand) {
+  constructor(canvas: HTMLCanvasElement, hand: Hand, rival: RivalId) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.scene.background = new THREE.Color(0x15102a);
     this.scene.add(new THREE.HemisphereLight(0xd9ccff, 0x3a2a66, 2.2));
@@ -96,13 +122,11 @@ export class View {
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(BALL_SIZE * 1.2, 18), basic(0, 0.5));
     this.shadow.rotation.x = -Math.PI / 2;
     for (let i = 0; i < TRAIL; i++) this.trail.push(new THREE.Mesh(this.ball.geometry, basic(BALL_GREEN, 0.4 * (1 - i / TRAIL))));
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.36, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false }));
-    this.target = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 28), basic(0xffb45e, 0.8));
-    this.target.rotation.x = -Math.PI / 2;
-    this.scene.add(this.ball, this.shadow, this.ring, this.target, ...this.trail);
+    this.scene.add(this.ball, this.shadow, ...this.trail);
 
     this.me = new Figure(0x7a5cff, -1, hand === 'right' ? 1 : -1);
-    this.cpu = new Figure(0xff6b57, 1, 1);
+    this.cpu = new Figure(RIVAL_COLOR[rival], 1, 1);
+    dress(this.cpu.root, rival);
     this.scene.add(this.me.root, this.cpu.root);
   }
 
@@ -141,8 +165,10 @@ export class View {
   render(m: Match, dt: number) {
     this.resize();
     if (m.side) this.me.prepare(m.stance);
-    this.me.update(m.me, dt);
-    this.cpu.update(m.cpu, dt);
+    const coming = (who: 'me' | 'cpu') => m.phase === 'rally' && m.receiver === who && Math.sign(m.ball.p.z) === (who === 'me' ? 1 : -1);
+    if (coming('cpu') && m.contact) this.cpu.prepare(m.contact.x > m.cpu.x ? 1 : -1);
+    this.me.update(m.me, dt, coming('me'));
+    this.cpu.update(m.cpu, dt, coming('cpu'));
 
     const { p } = m.ball;
     if (this.ball.position.distanceTo(p as THREE.Vector3) > 3) this.trail.forEach((t) => t.position.copy(p as THREE.Vector3));
@@ -154,20 +180,6 @@ export class View {
     this.ball.scale.setScalar(1 + this.flash * 0.8);
     this.shadow.position.set(p.x, 0.02, p.z);
     this.shadow.scale.setScalar(1 + p.y * 0.25);
-
-    // O anel fecha até o tamanho da bola: é a hora de bater.
-    const c = m.phase === 'rally' && m.receiver === 'me' ? m.contact : null;
-    const left = c ? c.time - m.time : 0;
-    this.ring.visible = !!c && left < 1.2 && left > -m.window;
-    this.target.visible = !!c && m.time < c.bounce;
-    if (c) {
-      this.ring.position.set(c.x, c.y, c.z);
-      this.ring.quaternion.copy(this.camera.quaternion);
-      this.ring.scale.setScalar(1 + Math.max(0, left) * 3.2);
-      (this.ring.material as THREE.MeshBasicMaterial).color.setHex(Math.abs(left) < m.window ? BALL_GREEN : 0xffffff);
-      this.target.position.set(c.landing.x, 0.03, c.landing.z);
-      this.target.scale.setScalar(1 + Math.max(0, c.bounce - m.time) * 0.8);
-    }
 
     this.shake = Math.max(0, this.shake - dt * 0.6);
     const jolt = () => (Math.random() - 0.5) * this.shake;

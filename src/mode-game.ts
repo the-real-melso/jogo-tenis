@@ -1,5 +1,6 @@
 import type { Hand } from './body';
-import { LEVELS, Match, type GameEvent } from './game/match';
+import { Match, type GameEvent } from './game/match';
+import { levelFor, RIVALS, type LevelId, type RivalId } from './game/rivals';
 import { View } from './game/view';
 import { bounceSound, cpuHitSound, hitSound, netSound, pointSound, promptSound, whiffSound } from './sound';
 import type { Stroke } from './swing';
@@ -8,16 +9,17 @@ import type { Vision } from './vision';
 
 const STEP = 1 / 120;
 const PAUSE_AFTER = 1500; // ms fora do quadro até pausar
-const REASON = {
-  me: { out: 'Sua bola foi fora', net: 'Sua bola parou na rede', missed: 'Você não rebateu' },
-  cpu: { out: 'Bola dele fora', net: 'Bola dele na rede', missed: 'Ele não alcançou' },
-};
 
-/** Etapa 2: partida contra a IA. `vision` ligada = joga com o corpo; senão, teclas ou toque. */
-export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
+/** Partida contra a IA. Nada na tela julga o tempo do golpe: quem joga se guia pela bola. `vision` ligada = joga com o corpo; senão, teclas ou toque. */
+export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: RivalId, onExit: () => void) {
+  const rival = RIVALS[rivalId].name;
+  const REASON = {
+    me: { out: 'Sua bola foi fora', net: 'Sua bola parou na rede', missed: `Ponto do ${rival}` },
+    cpu: { out: `${rival} mandou fora`, net: `${rival} parou na rede`, missed: `${rival} não alcançou` },
+  };
   const canvas = $<HTMLCanvasElement>('court');
   const over = $<HTMLDialogElement>('over');
-  const view = new View(canvas, hand);
+  const view = new View(canvas, hand, rivalId);
   const withCamera = vision.running;
   let match: Match;
   let live = true;
@@ -38,13 +40,11 @@ export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
         stats.hits++;
         if (e.wrongSide) stats.wrong++;
         if (e.offset !== null) stats.offsets.push(e.offset * 1000);
-        say(e.wrongSide ? 'Lado trocado' : Math.abs(e.timing) < 0.25 ? 'No tempo!' : e.timing < 0 ? 'Um pouco cedo' : 'Um pouco tarde', 800);
         return;
       case 'whiff':
         stats.whiffs++;
         view.whiff(lastStroke);
-        whiffSound();
-        return say(e.why === 'early' ? 'Cedo demais' : 'Tarde demais', 800);
+        return whiffSound();
       case 'bounce': return bounceSound();
       case 'net': return netSound();
       case 'toss': return;
@@ -64,7 +64,7 @@ export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
 
   function start() {
     stats = { offsets: [], hits: 0, wrong: 0, whiffs: 0, reasons: [], frames: [] };
-    match = new Match({ hand, seed: (Math.random() * 2 ** 32) >>> 0, level: LEVELS.medium, onEvent });
+    match = new Match({ hand, seed: (Math.random() * 2 ** 32) >>> 0, level: levelFor(levelId, rivalId), onEvent });
     if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { match });
     message = '';
     resumeAt = performance.now() + (withCamera ? 4000 : 0); // tempo de voltar ao lugar
@@ -72,13 +72,13 @@ export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
   }
 
   function finish(won: boolean) {
-    setText('overTitle', won ? 'Você venceu!' : 'Você perdeu');
+    setText('overTitle', won ? `Você venceu o ${rival}!` : `O ${rival} venceu`);
     setText('overScore', `${match.score.me} a ${match.score.cpu}`);
     const tally: Record<string, number> = {};
     for (const r of stats.reasons) tally[r] = (tally[r] ?? 0) + 1;
     const off = median(stats.offsets), frame = median(stats.frames);
     setText('overReport', [
-      `Placar ${match.score.me} a ${match.score.cpu}, ${withCamera ? 'câmera' : 'sem câmera'}, mão ${hand === 'right' ? 'direita' : 'esquerda'}`,
+      `Placar ${match.score.me} a ${match.score.cpu}, ${levelId}, ${rivalId}, ${withCamera ? 'câmera' : 'sem câmera'}, mão ${hand === 'right' ? 'direita' : 'esquerda'}`,
       `Golpes ${stats.hits}, furados ${stats.whiffs}, lado trocado ${stats.wrong}`,
       `Tempo do golpe (mediana): ${off === null ? '–' : `${Math.abs(Math.round(off))} ms ${off < 0 ? 'cedo' : 'tarde'}`}`,
       `Pontos: ${Object.entries(tally).map(([k, n]) => `${k} ${n}`).join(', ')}`,
@@ -140,8 +140,6 @@ export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
       setText('cue', match.stance > 0 ? `${NAME[match.side!]} →` : `← ${NAME[match.side!]}`, 'hit');
     } else if (now < messageUntil) setText('cue', message, '');
     else setText('cue', match.canServe ? 'Bata para sacar' : '', '');
-    // Durante a troca, o julgamento do golpe anterior fica na linha menor.
-    setText('note', incoming && now < messageUntil ? message : '');
   }
 
   canvas.onpointerdown = (e) => {
@@ -155,6 +153,7 @@ export function gameMode(vision: Vision, hand: Hand, onExit: () => void) {
   over.oncancel = (e) => e.preventDefault();
   $('howto').textContent = withCamera ? '' : 'F = forehand, B = backhand, ou toque no lado da bola';
 
+  setText('rivalName', rival);
   start();
   requestAnimationFrame(frame);
 

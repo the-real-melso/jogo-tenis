@@ -12,12 +12,9 @@ export interface Level {
   cpuFlight: number;  // s de voo da bola da IA: menor = mais rápida
   cpuAim: number;     // até onde ela abre, em m
   error: number;      // chance de erro por golpe
+  serveFlight: number; // s de voo do saque da IA
+  squeeze: number;    // quanto a troca longa aperta, de 0 a 1
 }
-/** Um só nível por enquanto; os outros entram na Etapa 3. */
-export const LEVELS = {
-  medium: { window: 0.28, cpuSpeed: 3.7, cpuReaction: 0.35, cpuReach: 1.0, cpuFlight: 1.35, cpuAim: 3, error: 0.08 },
-} satisfies Record<string, Level>;
-
 export type Reason = 'out' | 'net' | 'missed';
 export type GameEvent =
   /** timing: -1 cedo … 0 no tempo … 1 tarde; offset: o mesmo em segundos (null no saque e na IA). */
@@ -75,10 +72,10 @@ export class Match {
     this.startServe();
   }
 
-  /** Janela de acerto em segundos, para desenhar o anel. */
-  get window() { return this.level.window * (1 - 0.4 * this.pressure); }
+  /** Janela de acerto em segundos. */
+  private get window() { return this.level.window * (1 - 0.4 * this.pressure); }
   /** Troca longa aperta os dois lados: 0 no saque, 1 depois de muitos golpes. */
-  private get pressure() { return Math.min(1, this.shots / 12); }
+  private get pressure() { return Math.min(1, this.shots / 12) * this.level.squeeze; }
   get canServe() { return this.phase === 'serve' && this.score.server === 'me' && this.time - this.phaseStart > 0.7; }
 
   // ---------- jogador ----------
@@ -169,7 +166,7 @@ export class Match {
     const boxX = -Math.sign(by === 'me' ? this.me.x : this.cpu.x);
     const spot = by === 'me' ? clamp(2.05 + boxX * this.handX * timing * 1.5, 0.6, 3.5) : 1 + this.rand() * 2.2;
     this.ball.p.y = Math.max(this.ball.p.y, 2.4);
-    const T = by === 'me' ? 1.2 - 0.2 * quality - 0.1 * clamp(power, 0, 1) : 1.05;
+    const T = by === 'me' ? 1.2 - 0.2 * quality - 0.1 * clamp(power, 0, 1) : this.level.serveFlight;
     this.phase = 'rally';
     this.fly(by, { x: boxX * spot, y: 0, z: zSign * 5.4 }, T);
     this.emit({ type: 'hit', by, stroke, power, timing, offset: null, wrongSide: false, serve: true });

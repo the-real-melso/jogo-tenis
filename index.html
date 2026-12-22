@@ -12,26 +12,41 @@
 </head>
 <body>
 <main id="start">
-  <h1>Tênis com câmera</h1>
-  <p>Deite o celular e apoie-o a cerca de 2 metros, com a tela virada para você. A câmera precisa ver da sua cabeça ao quadril.</p>
-  <p>Entre os golpes, espere com a mão na frente do corpo, como quem segura uma raquete.</p>
-  <fieldset>
-    <legend>Com qual mão você joga?</legend>
-    <label><input type="radio" name="hand" value="right" checked><span>Destro</span></label>
-    <label><input type="radio" name="hand" value="left"><span>Canhoto</span></label>
-  </fieldset>
-  <button id="play" class="main">Jogar com a câmera</button>
-  <div class="pair"><button id="nocam">Jogar sem câmera</button><button id="open">Testar a câmera</button></div>
-  <p id="error" role="alert" hidden></p>
-  <p class="small">A imagem é analisada só neste aparelho. Nada é gravado ou enviado.</p>
+  <section>
+    <h1>Tênis com câmera</h1>
+    <p>Deite o celular e apoie-o a cerca de 2 metros, com a tela virada para você. A câmera precisa ver da sua cabeça ao quadril.</p>
+    <p>Olhe a bola: bata quando ela chegar à raquete. Entre os golpes, espere com a mão na frente do corpo.</p>
+    <p class="small">A imagem é analisada só neste aparelho. Nada é gravado ou enviado.</p>
+  </section>
+  <section>
+    <fieldset>
+      <legend>Adversário</legend>
+      <label><input type="radio" name="rival" value="scarecrow"><span><b>Espantalho</b><small>Devolve quase tudo, sem força</small></span></label>
+      <label><input type="radio" name="rival" value="count"><span><b>Conde</b><small>Ataca forte, erra mais</small></span></label>
+      <label><input type="radio" name="rival" value="digger"><span><b>Coveiro</b><small>Saca forte, corre pouco</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Nível</legend>
+      <label><input type="radio" name="level" value="easy"><span>Fácil</span></label>
+      <label><input type="radio" name="level" value="medium"><span>Médio</span></label>
+      <label><input type="radio" name="level" value="hard"><span>Difícil</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Sua mão</legend>
+      <label><input type="radio" name="hand" value="right"><span>Destro</span></label>
+      <label><input type="radio" name="hand" value="left"><span>Canhoto</span></label>
+    </fieldset>
+    <button id="play" class="main">Jogar com a câmera</button>
+    <div class="pair"><button id="nocam">Jogar sem câmera</button><button id="open">Testar a câmera</button></div>
+    <p id="error" role="alert" hidden></p>
+  </section>
 </main>
 
 <main id="game" hidden>
   <canvas id="court"></canvas>
-  <div id="score"><span>Você</span> <b id="scoreMe">0</b><b id="scoreCpu">0</b> <span>Rival</span></div>
+  <div id="score"><span>Você</span> <b id="scoreMe">0</b><b id="scoreCpu">0</b> <span id="rivalName">Rival</span></div>
   <button id="exit">Sair</button>
   <div id="preview" hidden></div>
-  <p id="note" aria-hidden="true"></p>
   <div id="cue" role="status"></div>
   <p id="howto"></p>
   <p id="gameWarning" class="warning" role="status" hidden></p>

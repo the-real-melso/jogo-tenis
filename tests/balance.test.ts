@@ -1,14 +1,25 @@
 import { expect, test } from 'vitest';
+import { LEVEL_IDS, levelFor, RIVAL_IDS } from '../src/game/rivals';
 import { simulate } from './simulate';
 
-test('nível médio: tempo bom vence, tempo mediano disputa, braço sem parar perde', () => {
-  const good = simulate(0.11), mid = simulate(0.14), weak = simulate(0.2), spam = simulate(0, 60, true);
-  for (const s of [good, mid, weak, spam]) expect(s.unfinished).toBe(0);
-  expect(good.win).toBeGreaterThan(0.7);
-  expect(mid.win).toBeGreaterThan(0.3);
-  expect(mid.win).toBeLessThan(0.75);
-  expect(weak.win).toBeLessThan(0.2);
-  expect(spam.win).toBeLessThan(0.1);
-  expect(mid.rally).toBeGreaterThan(4);
-  expect(mid.rally).toBeLessThan(10);
+// Desvio do tempo de golpe do jogador simulado, em segundos.
+const GOOD = 0.09, AVERAGE = 0.14, BEGINNER = 0.18;
+
+for (const rival of RIVAL_IDS)
+  test(`níveis graduados contra ${rival}`, () => {
+    const win = (sd: number, level: (typeof LEVEL_IDS)[number]) => {
+      const r = simulate(sd, 40, false, levelFor(level, rival));
+      expect(r.unfinished).toBe(0);
+      return r.win;
+    };
+    expect(win(BEGINNER, 'easy')).toBeGreaterThan(0.6);
+    const medium = win(AVERAGE, 'medium');
+    expect(medium).toBeGreaterThan(0.3);
+    expect(medium).toBeLessThan(0.85);
+    expect(win(AVERAGE, 'hard')).toBeLessThan(0.3);
+    expect(win(GOOD, 'hard')).toBeGreaterThan(0.3);
+  });
+
+test('balançar o braço sem parar perde até no médio', () => {
+  expect(simulate(0, 40, true).win).toBeLessThan(0.1);
 });

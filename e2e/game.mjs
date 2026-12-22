@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [camera.mjpeg]
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [camera.mjpeg]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -20,7 +20,11 @@ async function open(args = []) {
 
 async function keyboard() {
   const { browser, page } = await open();
+  await page.screenshot({ path: `${shots}/g-inicio.png`, fullPage: true });
+  await page.click('text=Conde');
+  await page.click('text=Difícil');
   await page.click('#nocam');
+  check('rival escolhido aparece no placar', (await page.textContent('#rivalName')) === 'Conde');
   await page.waitForFunction(() => match.canServe);
   await page.screenshot({ path: `${shots}/g-saque.png` });
   await page.keyboard.press('f');
@@ -52,13 +56,22 @@ async function keyboard() {
     }
   });
   await page.waitForSelector('#over[open]');
-  check('partida termina com vencedor', /Você (venceu|perdeu)/.test(await page.textContent('#overTitle')), await page.textContent('#overScore'));
+  check('partida termina com vencedor', /venceu/.test(await page.textContent('#overTitle')), await page.textContent('#overScore'));
   console.log(await page.textContent('#overReport'));
   await page.screenshot({ path: `${shots}/g-fim.png` });
   await page.click('#again');
   check('jogar de novo zera o placar', (await page.textContent('#scoreMe')) === '0');
   await page.click('#exit');
   check('sair volta ao início', await page.isVisible('#start'));
+  await page.reload();
+  check('escolhas ficam lembradas', await page.isChecked('[value=count]') && await page.isChecked('[value=hard]'));
+  for (const [text, id] of [['Espantalho', 'scarecrow'], ['Conde', 'count'], ['Coveiro', 'digger']]) {
+    await page.click(`text=${text}`);
+    await page.click('#nocam');
+    await page.waitForFunction(() => match.canServe);
+    await page.screenshot({ path: `${shots}/g-${id}.png`, clip: { x: 330, y: 110, width: 160, height: 100 } });
+    await page.click('#exit');
+  }
   await page.click('#nocam');
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(500);
@@ -82,6 +95,6 @@ async function withCamera() {
   check('voltar ao quadro retoma', true);
   await browser.close();
 }
-await Promise.all([keyboard(), camera && withCamera()]);
+await (camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

@@ -1,8 +1,9 @@
-import { LEVELS, Match, type Level } from '../src/game/match';
+import { Match, type Level } from '../src/game/match';
+import { levelFor } from '../src/game/rivals';
 import { rng } from '../src/game/rng';
 
 /** Joga partidas com um jogador simulado cujo erro de tempo tem desvio `sd` (s). */
-export function simulate(sd: number, games = 60, spam = false, level: Level = LEVELS.medium) {
+export function simulate(sd: number, games = 60, spam = false, level: Level = levelFor('medium', 'scarecrow')) {
   let wins = 0, points = 0, hits = 0, unfinished = 0;
   for (let seed = 1; seed <= games; seed++) {
     const r = rng(seed * 7919);

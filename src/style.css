@@ -8,15 +8,18 @@ button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); bor
 button.main { background: var(--ball); border-color: var(--ball); color: #16210a; font-weight: 700; }
 :focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
 
-#start { max-width: 34rem; margin: auto; padding: 24px max(20px, env(safe-area-inset-left)); display: grid; gap: 14px; }
-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-legend { margin-bottom: 6px; }
-fieldset label { flex: 1; }
+#start { max-width: 60rem; margin: auto; padding: 16px max(20px, env(safe-area-inset-right)) 16px max(20px, env(safe-area-inset-left)); display: grid; gap: 14px 32px; }
+#start section { display: grid; gap: 10px; align-content: start; }
+@media (min-width: 640px) { #start { grid-template-columns: 2fr 3fr; } }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; gap: 8px; }
+legend { margin-bottom: 4px; padding: 0; color: var(--dim); font-size: .875rem; }
+fieldset label { flex: 1 1 0; position: relative; display: grid; }
 fieldset input { position: absolute; opacity: 0; }
-fieldset span { display: grid; place-items: center; min-height: 48px; border: 1px solid var(--line); border-radius: 8px; }
+fieldset span { display: grid; place-content: center; text-align: center; min-height: 44px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
 fieldset input:checked + span { border: 2px solid var(--ball); background: var(--panel); font-weight: 700; }
 fieldset input:focus-visible + span { outline: 3px solid var(--ball); outline-offset: 2px; }
 #error { color: var(--warn); }
+fieldset small { color: var(--dim); font-size: .8125rem; line-height: 1.25; font-weight: 400; }
 .small { color: var(--dim); font-size: .875rem; }
 
 #test { height: 100dvh; display: grid; grid-template: 1fr / 128px minmax(0, 1fr) 148px; gap: 10px; padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
@@ -60,9 +63,8 @@ h2:focus { outline: none; }
 #scoreMe { color: var(--ball); }
 #exit { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); background: #15102ad9; }
 #preview { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); width: clamp(96px, 17vw, 200px); aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #0b0818; }
-#cue, #note, #howto { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
+#cue, #howto { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
 #cue { top: max(66px, 17vh); font: 700 clamp(1.8rem, min(12vh, 7vw), 5rem)/1 Georgia, serif; }
 #cue.hit { color: var(--ball); }
-#note { bottom: 28px; font-size: 1.2rem; font-weight: 700; }
 #howto { bottom: 4px; font-size: .8125rem; color: var(--dim); }
 @media (orientation: portrait) { #score { left: 40%; } #score span { display: none; } }

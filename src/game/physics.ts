@@ -2,7 +2,7 @@
 export interface Vec { x: number; y: number; z: number }
 export interface Ball { p: Vec; v: Vec }
 /** Onde e quando a bola estará boa para bater, contado a partir de agora. */
-export interface Contact { time: number; bounce: number; x: number; y: number; z: number; landing: Vec }
+export interface Contact { time: number; bounce: number; x: number; y: number; z: number }
 
 export const COURT = { halfWidth: 4.115, halfLength: 11.885, service: 6.4, net: 0.914 };
 export const BALL_RADIUS = 0.05;
@@ -42,11 +42,10 @@ export function predictContact(ball: Ball): Contact {
   const b: Ball = { p: { ...ball.p }, v: { ...ball.v } };
   const dt = 1 / 120;
   let bounce = 0;
-  let landing: Vec = { ...b.p };
   for (let t = dt; t < 5; t += dt) {
     const e = stepBall(b, dt);
-    if (e === 'bounce' && !bounce) { bounce = t; landing = { ...b.p }; }
-    if (bounce && t > bounce && (b.v.y <= 0 || Math.abs(b.p.z) > DEEPEST_CONTACT)) return { time: t, bounce, landing, ...b.p };
+    if (e === 'bounce' && !bounce) bounce = t;
+    if (bounce && t > bounce && (b.v.y <= 0 || Math.abs(b.p.z) > DEEPEST_CONTACT)) return { time: t, bounce, ...b.p };
   }
-  return { time: 5, bounce: bounce || 5, landing, ...b.p };
+  return { time: 5, bounce: bounce || 5, ...b.p };
 }

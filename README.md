@@ -3,7 +3,9 @@
 Tênis no navegador, sem controle: a câmera lê o movimento do braço.
 Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 
-**Etapa atual: 2, quadra sem enfeite.** Regras em `src/game/match.ts`, desenho em `src/game/view.ts`, balanceamento em `LEVELS`.
+**Etapa atual: 3, níveis e adversários.** Regras em `src/game/match.ts`, desenho em `src/game/view.ts`, níveis e adversários em `src/game/rivals.ts`.
+
+Decisão do projeto: nada na tela julga ou marca o tempo do golpe; o jogador se guia pela bola.
 
     npm install
     npm run dev      # desenvolvimento
