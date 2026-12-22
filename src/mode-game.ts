@@ -2,9 +2,10 @@ import type { Hand } from './body';
 import { Match, type GameEvent } from './game/match';
 import { levelFor, RIVALS, type LevelId, type RivalId } from './game/rivals';
 import { View } from './game/view';
-import { bounceSound, cpuHitSound, hitSound, netSound, pointSound, promptSound, whiffSound } from './sound';
+import { startMusic, stopMusic } from './music';
+import { bounceSound, cpuHitSound, endSound, hitSound, netSound, pointSound, promptSound, whiffSound } from './sound';
 import type { Stroke } from './swing';
-import { $, copyFrom, median, NAME, setText, showWarning } from './util';
+import { $, copyFrom, load, median, save, setText, showWarning } from './util';
 import type { Vision } from './vision';
 
 const STEP = 1 / 120;
@@ -33,9 +34,9 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
   function onEvent(e: GameEvent) {
     switch (e.type) {
       case 'hit':
-        view.hit(e.by, e.stroke, e.power);
+        view.hit(e.by, e.stroke, e.power, e.serve, match.ball.p);
         if (e.by === 'cpu') return cpuHitSound();
-        hitSound(e.stroke === 'forehand');
+        hitSound(e.stroke === 'forehand', e.power);
         if (e.serve) return;
         stats.hits++;
         if (e.wrongSide) stats.wrong++;
@@ -45,11 +46,12 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
         stats.whiffs++;
         view.whiff(lastStroke);
         return whiffSound();
-      case 'bounce': return bounceSound();
+      case 'bounce': view.bounce(e.at); return bounceSound();
       case 'net': return netSound();
       case 'toss': return;
       case 'point':
         stats.reasons.push(`${e.loser === 'me' ? 'perdi' : 'ganhei'}: ${e.reason}`);
+        view.mood(e.to);
         pointSound(e.to === 'me');
         showScore();
         return say(REASON[e.loser][e.reason], 1900);
@@ -65,13 +67,16 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
   function start() {
     stats = { offsets: [], hits: 0, wrong: 0, whiffs: 0, reasons: [], frames: [] };
     match = new Match({ hand, seed: (Math.random() * 2 ** 32) >>> 0, level: levelFor(levelId, rivalId), onEvent });
-    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { match });
+    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { match, view });
     message = '';
     resumeAt = performance.now() + (withCamera ? 4000 : 0); // tempo de voltar ao lugar
     showScore();
   }
 
   function finish(won: boolean) {
+    view.mood(won ? 'me' : 'cpu');
+    endSound(won);
+    $<HTMLImageElement>('overFace').src = $<HTMLImageElement>(`face-${rivalId}`).src;
     setText('overTitle', won ? `Você venceu o ${rival}!` : `O ${rival} venceu`);
     setText('overScore', `${match.score.me} a ${match.score.cpu}`);
     const tally: Record<string, number> = {};
@@ -135,10 +140,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
       return;
     }
     lastCount = 0;
-    const incoming = match.phase === 'rally' && match.receiver === 'me' && match.side;
-    if (incoming) {
-      setText('cue', match.stance > 0 ? `${NAME[match.side!]} →` : `← ${NAME[match.side!]}`, 'hit');
-    } else if (now < messageUntil) setText('cue', message, '');
+    if (now < messageUntil) setText('cue', message, '');
     else setText('cue', match.canServe ? 'Bata para sacar' : '', '');
   }
 
@@ -151,14 +153,18 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
   $('overExit').onclick = $('exit').onclick = () => onExit();
   $('overCopy').onclick = () => copyFrom($('overCopy'), $('overReport'));
   over.oncancel = (e) => e.preventDefault();
-  $('howto').textContent = withCamera ? '' : 'F = forehand, B = backhand, ou toque no lado da bola';
+  $('howto').textContent = withCamera ? '' : 'F = forehand, B = backhand, ou toque do lado em que a bola vem';
 
+  let music = load('music') !== 'off';
+  const showMusic = () => { setText('music', music ? 'Música: sim' : 'Música: não'); (music ? startMusic : stopMusic)(); };
+  $('music').onclick = () => { music = !music; save('music', music ? 'on' : 'off'); showMusic(); };
+  showMusic();
   setText('rivalName', rival);
   start();
   requestAnimationFrame(frame);
 
   return {
     key(k: string) { if (k === 'f') swing('forehand', 0.5, 0); if (k === 'b') swing('backhand', 0.5, 0); },
-    stop() { live = false; if (over.open) over.close(); view.dispose(); },
+    stop() { live = false; stopMusic(); if (over.open) over.close(); view.dispose(); },
   };
 }

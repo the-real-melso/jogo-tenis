@@ -20,7 +20,7 @@ async function open(args = []) {
 
 async function keyboard() {
   const { browser, page } = await open();
-  await page.screenshot({ path: `${shots}/g-inicio.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}/g-inicio.png`, fullPage: false });
   await page.click('text=Conde');
   await page.click('text=Difícil');
   await page.click('#nocam');
@@ -32,6 +32,8 @@ async function keyboard() {
   await page.waitForFunction(() => match.receiver === 'me' && match.phase === 'rally', null, { timeout: 15000 });
   await page.waitForFunction(() => match.contact.time - match.time < 0.5, null, { polling: 'raf' });
   await page.screenshot({ path: `${shots}/g-troca.png` });
+  const load = await page.evaluate(() => { view.renderer.info.autoReset = true; const r = view.renderer.info; return { draws: r.render.calls, tris: r.render.triangles, geos: r.memory.geometries, tex: r.memory.textures }; });
+  check('até 120 chamadas de desenho', load.draws <= 120, JSON.stringify(load));
   const fire = () => page.evaluate(() => new Promise((done) => {
     const f = () => {
       if (match.time < match.contact.time - 0.02) return requestAnimationFrame(f);
@@ -40,6 +42,7 @@ async function keyboard() {
     };
     f();
   }));
+  check('nenhum aviso de lado', (await page.textContent('#cue')) === '');
   check('tecla rebate a bola', (await fire()) === 'cpu');
   await page.waitForTimeout(120);
   await page.screenshot({ path: `${shots}/g-batida.png` });

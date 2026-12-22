@@ -3,9 +3,9 @@
 Tênis no navegador, sem controle: a câmera lê o movimento do braço.
 Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 
-**Etapa atual: 3, níveis e adversários.** Regras em `src/game/match.ts`, desenho em `src/game/view.ts`, níveis e adversários em `src/game/rivals.ts`.
+**Etapa atual: 4, visual gótico.** Regras em `src/game/match.ts`, níveis e adversários em `rivals.ts`, personagens em `characters.ts`, cenário em `world.ts`, música em `src/music.ts`. Tudo é gerado por código; a fonte é Mystery Quest (licença OFL).
 
-Decisão do projeto: nada na tela julga ou marca o tempo do golpe; o jogador se guia pela bola.
+Decisão do projeto: nada na tela julga ou marca o tempo nem o lado do golpe; o jogador se guia pela bola.
 
     npm install
     npm run dev      # desenvolvimento

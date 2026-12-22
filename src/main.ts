@@ -1,5 +1,7 @@
+import '@fontsource/mystery-quest/latin-400.css';
 import './style.css';
 import type { Hand } from './body';
+import { portraits } from './game/portraits';
 import { LEVEL_IDS, pick, RIVAL_IDS } from './game/rivals';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
@@ -77,3 +79,11 @@ document.addEventListener('visibilitychange', () => {
   unlockSound();
   vision.resume();
 });
+
+// Os retratos são desenhados na hora; sem 3D, os cartões ficam só com o texto.
+try {
+  for (const [id, src] of Object.entries(portraits())) {
+    $<HTMLImageElement>(`face-${id}`).src = src;
+    $(`face-${id}`).hidden = false;
+  }
+} catch (e) { console.warn('Sem retratos', e); }
