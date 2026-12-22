@@ -13,6 +13,7 @@ import type { Target } from './training';
 import { releasePhotos } from './photos';
 import { Post } from './post';
 import { makeSky } from './sky';
+import { Circus } from './circus';
 import { Graveyard } from './graveyard';
 import { MOODS, type PlaceId } from './places';
 import { Stadium } from './stadium';
@@ -83,7 +84,7 @@ export class View {
     scene.environment = this.sky.env;
     scene.environmentIntensity = mood.ambient;
     scene.fog = new THREE.FogExp2(mood.fog, mood.density);
-    this.world = place === 'stadium' ? new Stadium(q) : new Graveyard(q);
+    this.world = place === 'stadium' ? new Stadium(q) : place === 'circus' ? new Circus(q) : new Graveyard(q);
     // A luz vem do lado da lua, só que mais alta que ela, para as sombras caberem na quadra.
     moon.color.set(mood.key);
     moon.intensity = mood.keyPower;

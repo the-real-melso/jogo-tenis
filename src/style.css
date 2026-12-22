@@ -86,11 +86,19 @@ fieldset span { background: #1b1338e6; }
 #big.step { font-size: clamp(1.6rem, 6vw, 3.4rem); padding-inline: 12px; }
 #calibrate { background: #1b1338e6; }
 #actions .pair button { padding-inline: 6px; }
-fieldset:has(img) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: relative; }
+fieldset:has(img) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: relative; }
+@media (max-width: 639px) {
+  fieldset:has(img) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Sétimo cartão: a máquina de treino ocupa a linha toda, deitada. */
+  fieldset:has(img) label:last-child { grid-column: 1 / -1; }
+  fieldset:has(img) label:last-child span { grid-template-columns: 52px auto auto; align-items: center; gap: 10px; }
+  fieldset:has(img) label:last-child img { margin: 0; }
+}
 /* Celular deitado: retrato ao lado do nome; a descrição do escolhido sobe para a linha do título. */
 @media (max-height: 480px) and (orientation: landscape) {
+  fieldset:has(img) { grid-template-columns: 1.3fr 1fr 1.1fr 1fr; }
   fieldset:has(img) label { position: static; }
-  fieldset:has(img) span { grid-template-columns: 40px auto; place-content: center start; align-items: center; gap: 4px; padding: 2px 4px; font-size: .875rem; }
+  fieldset:has(img) span { grid-template-columns: 28px auto; place-content: center start; align-items: center; gap: 3px; padding: 2px 3px; font-size: .8125rem; }
   fieldset:has(img) img { margin: 0; }
   fieldset:has(img) small { display: none; }
   fieldset:has(img) input:checked + span small { display: block; position: absolute; top: -24px; right: 0; }

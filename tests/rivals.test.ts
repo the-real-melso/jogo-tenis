@@ -26,6 +26,20 @@ test('cada adversário tem a sua marca', () => {
   expect(digger.cpuSpeed).toBeLessThan(wall.cpuSpeed);
 });
 
+test('a bruxa põe efeito em toda bola de troca, dos dois tipos', () => {
+  const spins: number[] = [];
+  const m: Match = new Match({ hand: 'right', seed: 4, level: { ...levelFor('medium', 'witch'), error: 0 }, onEvent: (e) => { if (e.type === 'hit' && e.by === 'cpu' && e.kind === 'drive') spins.push(e.spin); } });
+  for (let i = 0; i < 120 * 200 && m.phase !== 'over'; i++) {
+    m.step(1 / 120);
+    if (m.canServe) m.swing('forehand', 0.5, 0);
+    if (m.phase === 'rally' && m.receiver === 'me' && m.contact && Math.abs(m.time - m.contact.time) < 0.01) m.swing(m.side!, 0.5, 0);
+  }
+  const both = spins.filter((s) => s !== 0);
+  expect(both.length).toBeGreaterThan(4);
+  expect(Math.min(...both)).toBeLessThan(0);
+  expect(Math.max(...both)).toBeGreaterThan(0);
+});
+
 test('escolha salva inválida cai no padrão', () => {
   expect(pick(LEVEL_IDS, null, 'medium')).toBe('medium');
   expect(pick(LEVEL_IDS, 'xyz', 'medium')).toBe('medium');

@@ -16,6 +16,7 @@ export interface Level {
   squeeze: number;    // quanto a troca longa aperta, de 0 a 1
   cpuLob: number;     // chance de a IA mandar por cima
   cpuSpin: number;    // efeito preferido da IA, de -1 (slice) a 1 (topspin)
+  cpuMixed?: boolean; // efeito em toda bola, ora um, ora outro
 }
 export type Reason = 'out' | 'net' | 'missed';
 export type Kind = 'drive' | 'serve' | 'smash' | 'lob';
@@ -273,7 +274,7 @@ export class Match {
     const dir = this.rand() < 0.5 ? -1 : 1;
     let target: Vec = { x: dir * (0.6 + this.rand() * (this.level.cpuAim - 0.6)), y: 0, z: 7 + this.rand() * 2.5 };
     let T = this.level.cpuFlight * (1 - 0.2 * this.pressure) + 0.2 * stretch;
-    let kind: Kind = 'drive', spin = this.rand() < 0.5 ? this.level.cpuSpin : 0;
+    let kind: Kind = 'drive', spin = this.rand() < 0.5 ? this.level.cpuSpin : this.level.cpuMixed ? -this.level.cpuSpin : 0;
     if (high && deep) { target = { x: target.x * 0.4, y: 0, z: 6.5 }; T *= 1.2; spin = 0; } // lob no fundo: só devolve
     else if (high) { kind = 'smash'; T *= 0.72; spin = 0; } // lob curto: ataca
     else if (this.rand() < this.level.cpuLob * (stretch > 0.6 ? 3 : 1)) { kind = 'lob'; target = { x: target.x * 0.5, y: 0, z: 7.6 + this.rand() * 1.6 }; T = 2.3; spin = 0; }

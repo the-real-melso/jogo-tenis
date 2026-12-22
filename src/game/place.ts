@@ -10,7 +10,21 @@ export const DOUBLES = 5.485;
 /** Chão livre em volta: meia largura, fundo e frente. */
 export const FREE = { x: 9.6, back: -18.9, front: 22 };
 /** Cores em luz linear, como vão para a conta do piso. */
-export interface Paint { court: string; alley: string; out: string; around: 'cobble' | 'paint'; aroundTint: string; plain: number; plainOut: string }
+export interface Paint { court: string; alley: string; out: string; around: 'cobble' | 'paint' | 'leaves'; aroundTint: string; plain: number; plainOut: string }
+
+/** Caminho em ferradura em volta da quadra, da frente esquerda à frente direita: `s` de 0 a 1, `d` = metros para fora. Devolve também a direção que olha para a quadra. */
+export const horseshoe = (half: number, back: number, round: number, front: number) => (s: number, d: number) => {
+  const side = front - (back + round), arc = (Math.PI / 2) * round, rear = (half - round) * 2, all = side * 2 + arc * 2 + rear;
+  let k = Math.min(1, Math.max(0, s)) * all;
+  if (k < side) return { x: -half - d, z: front - k, face: Math.PI / 2 };
+  k -= side;
+  if (k < arc) { const a = k / round; return { x: -half + round - Math.cos(a) * (round + d), z: back + round - Math.sin(a) * (round + d), face: Math.PI / 2 - a }; }
+  k -= arc;
+  if (k < rear) return { x: -half + round + k, z: back - d, face: 0 };
+  k -= rear;
+  if (k < arc) { const a = k / round; return { x: half - round + Math.sin(a) * (round + d), z: back + round - Math.cos(a) * (round + d), face: -a }; }
+  return { x: half + d, z: back + round + k - arc, face: -Math.PI / 2 };
+};
 
 /** O que todo cenário tem: piso, rede, névoa, morcegos e luzes que tremem. */
 export abstract class Place {
@@ -26,8 +40,7 @@ export abstract class Place {
   protected r(a: number, b: number) { return a + this.rand() * (b - a); }
   /** O ponto acabou: a plateia reage. */
   cheer(_forMe: boolean) {}
-  /** Placar do cenário, se houver um. */
-  score(_me: string, _cpu: string) {}
+  private board: { ctx: CanvasRenderingContext2D; map: THREE.CanvasTexture; shown: string } | null = null;
 
   protected floor(paint: Paint) {
     const lines = `
@@ -139,6 +152,40 @@ export abstract class Place {
       m.position.set(0, y, z);
       this.root.add(m);
     }
+  }
+
+  /** Placar de madeira no fundo, que mostra o jogo de verdade. */
+  protected scoreboard(z: number, y: number) {
+    const wood: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) wood.push(part(taper([[s * 2.7, 0.6, z - 0.1], [s * 2.85, 3, z - 0.1], [s * 2.6, 5.9, z - 0.1]], 0.16, 0.11, 8, 7)));
+    wood.push(part(new THREE.BoxGeometry(5.6, 2.3, 0.18), [0, y, z], [0, 0, 0.015]));
+    for (const s of [-1, 1]) wood.push(part(new THREE.BoxGeometry(5.95, 0.16, 0.3), [0, y + s * 1.15, z], [0, 0, 0.015 + s * 0.012]));
+    this.root.add(merged(wood, surface({ color: 0x3a281b, rough: 0.9, tint: 'c *= 0.5 + fbm(p * 5.0);', photo: { name: 'wood', how: 'tri', size: 1.6, tint: 'c = ph * vec3(0.5, 0.42, 0.38) * (0.5 + fbm(p * 2.0));' } }, this.q)));
+    let ctx!: CanvasRenderingContext2D;
+    const map = canvasTexture(512, 208, (c) => { ctx = c; });
+    this.board = { ctx, map, shown: '' };
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.05), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+    face.position.set(0, y, z + 0.11);
+    face.rotation.z = 0.015;
+    this.root.add(face);
+  }
+  /** Atualiza o placar do cenário, se houver um. */
+  score(me: string, cpu: string) {
+    const b = this.board, key = `${me}|${cpu}`;
+    if (!b || b.shown === key) return;
+    b.shown = key;
+    const { ctx: c } = b;
+    c.clearRect(0, 0, 512, 208);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.shadowBlur = 22;
+    for (const [text, x, color] of [[me, 134, '#b6ff6a'], [cpu, 378, '#ffd9a0']]) {
+      c.fillStyle = c.shadowColor = color as string;
+      c.font = "150px 'Mystery Quest', Georgia, serif";
+      c.fillText(text as string, x as number, 112);
+    }
+    c.fillRect(252, 78, 8, 8); c.fillRect(252, 128, 8, 8);
+    b.map.needsUpdate = true;
   }
 
   update(dt: number, _ball: { x: number; z: number }) {

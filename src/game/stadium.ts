@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { canvasTexture, glow, merged, part, surface, taper, type Quality, type V3 } from './art';
-import { Place, type Paint } from './place';
+import { horseshoe, Place, type Paint } from './place';
 
 const PAINT: Paint = {
   court: 'vec3(0.068, 0.022, 0.150)', alley: 'vec3(0.040, 0.018, 0.082)', out: 'vec3(0.016, 0.050, 0.052)', around: 'paint', plain: 0x46287a, plainOut: 'vec3(0.022, 0.062, 0.064)',
@@ -12,24 +12,11 @@ const ROWS = 9, DEEP = 1, RISE = 0.52, WALL = 1.15; // degraus: fundura, subida 
 const HALF = 11.4, BACK = -21, ROUND = 6, FRONT = 15; // por dentro do muro
 const GHOST = 0x7dffd8;
 
-/** Caminho do muro, da frente esquerda até a frente direita; `d` = metros para fora. Devolve também a direção que olha para a quadra. */
-function along(s: number, d: number) {
-  const side = FRONT - (BACK + ROUND), arc = (Math.PI / 2) * ROUND, back = (HALF - ROUND) * 2, all = side * 2 + arc * 2 + back;
-  let k = Math.min(1, Math.max(0, s)) * all;
-  if (k < side) return { x: -HALF - d, z: FRONT - k, face: Math.PI / 2 };
-  k -= side;
-  if (k < arc) { const a = k / ROUND; return { x: -HALF + ROUND - Math.cos(a) * (ROUND + d), z: BACK + ROUND - Math.sin(a) * (ROUND + d), face: Math.PI / 2 - a }; }
-  k -= arc;
-  if (k < back) return { x: -HALF + ROUND + k, z: BACK - d, face: 0 };
-  k -= back;
-  if (k < arc) { const a = k / ROUND; return { x: HALF - ROUND + Math.sin(a) * (ROUND + d), z: BACK + ROUND - Math.cos(a) * (ROUND + d), face: -a }; }
-  return { x: HALF + d, z: BACK + ROUND + k - arc, face: -Math.PI / 2 };
-}
+const along = horseshoe(HALF, BACK, ROUND, FRONT);
 
 /** Estádio em ruínas, à noite, lotado de esqueletos e fantasmas que torcem de verdade. */
 export class Stadium extends Place {
   private joy = { value: 0 };
-  private board: { ctx: CanvasRenderingContext2D; map: THREE.CanvasTexture; shown: string } | null = null;
 
   constructor(q: Quality) {
     super(q);
@@ -41,7 +28,7 @@ export class Stadium extends Place {
     this.banners();
     this.lights();
     this.umpire();
-    this.scoreboard();
+    this.scoreboard(BACK - 1.4, 4.05);
     this.air('vec3(0.020, 0.075, 0.085)', 'vec3(0.10, 0.26, 0.23)');
   }
   override cheer(forMe: boolean) { this.joy.value = forMe ? 1 : 0.55; }
@@ -304,38 +291,5 @@ export class Stadium extends Place {
     this.root.add(
       merged(wood, surface({ color: 0x4a3322, rough: 0.9, tint: 'c *= 0.5 + fbm(p * 9.0);', photo: { name: 'wood', how: 'tri', size: 0.8, tint: 'c = ph * vec3(0.75, 0.62, 0.52) * (0.5 + fbm(p * 5.0));' } }, this.q)),
       merged(bone, surface({ color: 0xc9c3a4, rough: 0.7, bump: 'fbm(p * 40.0) * 0.004', tint: 'c *= 0.5 + fbm(p * 14.0) * 0.9;' }, this.q)), merged(hat, surface({ color: 0x0c0b10, rough: 0.9 }, this.q)));
-  }
-
-  /** Placar de madeira no fundo, que mostra o jogo de verdade. */
-  private scoreboard() {
-    const z = BACK - 1.4, y = 4.05, wood: THREE.BufferGeometry[] = [];
-    for (const s of [-1, 1]) wood.push(part(taper([[s * 2.7, 0.6, z - 0.1], [s * 2.85, 3, z - 0.1], [s * 2.6, 5.9, z - 0.1]], 0.16, 0.11, 8, 7)));
-    wood.push(part(new THREE.BoxGeometry(5.6, 2.3, 0.18), [0, y, z], [0, 0, 0.015]));
-    for (const s of [-1, 1]) wood.push(part(new THREE.BoxGeometry(5.95, 0.16, 0.3), [0, y + s * 1.15, z], [0, 0, 0.015 + s * 0.012]));
-    this.root.add(merged(wood, surface({ color: 0x3a281b, rough: 0.9, tint: 'c *= 0.5 + fbm(p * 5.0);', photo: { name: 'wood', how: 'tri', size: 1.6, tint: 'c = ph * vec3(0.5, 0.42, 0.38) * (0.5 + fbm(p * 2.0));' } }, this.q)));
-    let ctx!: CanvasRenderingContext2D;
-    const map = canvasTexture(512, 208, (c) => { ctx = c; });
-    this.board = { ctx, map, shown: '' };
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.05), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }));
-    face.position.set(0, y, z + 0.11);
-    face.rotation.z = 0.015;
-    this.root.add(face);
-  }
-  override score(me: string, cpu: string) {
-    const b = this.board, key = `${me}|${cpu}`;
-    if (!b || b.shown === key) return;
-    b.shown = key;
-    const { ctx: c } = b;
-    c.clearRect(0, 0, 512, 208);
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.shadowBlur = 22;
-    for (const [text, x, color] of [[me, 134, '#b6ff6a'], [cpu, 378, '#ffd9a0']]) {
-      c.fillStyle = c.shadowColor = color as string;
-      c.font = "150px 'Mystery Quest', Georgia, serif";
-      c.fillText(text as string, x as number, 112);
-    }
-    c.fillRect(252, 78, 8, 8); c.fillRect(252, 128, 8, 8);
-    b.map.needsUpdate = true;
   }
 }

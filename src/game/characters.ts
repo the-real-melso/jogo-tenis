@@ -90,6 +90,15 @@ const LOOK: Record<Kind, Look> = {
     trousers: 0x4a1a22, shoe: 0x5a1512, racket: 0xa88a3c,
     eye: { r: 0.066, x: 0.082, y: 1.835, z: 0.124, iris: '#7a9a4c', white: '#efe6cf', lid: 0.42 },
   },
+  witch: {
+    scale: 1.15,
+    // Pele cor de cogumelo, com musgo nas dobras e a ponta do nariz avermelhada.
+    skin: { color: 0xa39a86, tint: `${hollow(1.84, 0.08, 'vec3(0.085, 0.045, 0.085)')} float moss = smoothstep(0.52, 0.68, fbm(p * 13.0 + 3.0)); c = mix(c, vec3(0.060, 0.085, 0.035), moss * 0.55 * smoothstep(1.86, 1.70, p.y)); c = mix(c, vec3(0.30, 0.09, 0.07), smoothstep(0.055, 0.015, length(p - vec3(0.012, 1.742, 0.272))) * 0.7); c *= 1.0 - 0.3 * smoothstep(0.35, 1.0, abs(sin(p.y * 130.0 + abs(p.x) * 40.0))) * smoothstep(1.90, 1.93, p.y);`, bump: PORES },
+    // Vestido de retalhos roxos e verde-garrafa, com a barra comida.
+    cloth: { color: 0x5e4376, bump: WEAVE, tint: `${DIRT} vec2 q = floor(vec2(atan(p.x, p.z + 0.0001) * 2.2, p.y * 6.0)); float h = hash31(vec3(q, 3.0)); if (p.y < 1.08) { c = mix(c, h > 0.66 ? vec3(0.040, 0.105, 0.075) : h > 0.4 ? vec3(0.150, 0.050, 0.075) : c, 0.9); vec2 f = abs(fract(vec2(atan(p.x, p.z + 0.0001) * 2.2, p.y * 6.0)) * 2.0 - 1.0); c = mix(c, vec3(0.20, 0.17, 0.11), smoothstep(0.86, 0.90, max(f.x, f.y)) * step(0.5, fract((p.x + p.y + p.z) * 34.0)) * 0.7); } c = mix(c, vec3(0.13, 0.075, 0.030), smoothstep(0.030, 0.024, abs(p.y - 1.085))); c = mix(c, vec3(0.05, 0.045, 0.035), smoothstep(0.62, 0.3, p.y + d * 0.3) * 0.7);` },
+    trousers: 0x5a5140, shoe: 0x1d1512, racket: 0x5f4a30,
+    eye: { r: 0.07, x: 0.08, y: 1.84, z: 0.126, iris: '#a8b83a', white: '#e6dfb8', lid: 0.3 },
+  },
 };
 
 const HAND = (s: number): Blob[] => [
@@ -126,6 +135,15 @@ function headBlobs(kind: Kind): Blob[] {
       ...face(eye, 0.07), { a: [0, 1.81, 0.16], b: [0, 1.772, 0.182], r: 0.011, r2: 0.014, k: 0.025 }, { a: [-0.018, 1.703, 0.118], b: [0.018, 1.703, 0.118], r: 0.013, k: 0.02 }, ...mouth(1.7, 0.136, 0.03, -0.006),
       { a: [0, 1.46, -0.01], b: [0, 1.68, 0], r: 0.033, r2: 0.04, k: 0.05 },
     ];
+    case 'witch': return [
+      { a: [0, 1.87, -0.02], r: 0.172, s: [1, 1.02, 1] }, { a: [0, 1.72, 0.04], b: [0, 1.655, 0.075], r: 0.09, r2: 0.05, k: 0.1 },
+      // Queixo pontudo que quase encontra o nariz comprido
+      { a: [0, 1.65, 0.09], b: [0.004, 1.635, 0.165], r: 0.036, r2: 0.02, k: 0.04 },
+      { a: [0, 1.835, 0.155], b: [0.006, 1.79, 0.235], r: 0.022, r2: 0.027, k: 0.04 }, { a: [0.006, 1.79, 0.235], b: [0.014, 1.74, 0.272], r: 0.027, r2: 0.016, k: 0.02 }, { a: [0.026, 1.803, 0.228], r: 0.011, k: 0.006 },
+      ...both((s) => [{ a: [s * 0.112, 1.765, 0.1], r: 0.046, k: 0.05 }, { a: [s * 0.19, 1.83, -0.01], r: 0.05, s: [0.45, 1.2, 0.8], k: 0.02 }, { a: [s * 0.03, 1.915, 0.155], b: [s * 0.13, 1.94, 0.125], r: 0.02, k: 0.03 }]),
+      ...face(eye, 0.066), ...mouth(1.688, 0.152, 0.082, 0.022),
+      { a: [0, 1.46, -0.01], b: [0, 1.68, 0.01], r: 0.042, r2: 0.05, k: 0.05 },
+    ];
     case 'clown': return [
       { a: [0, 1.86, -0.01], r: 0.18, s: [1.02, 1.02, 1] }, { a: [0, 1.7, 0.035], r: 0.125, s: [1.12, 0.9, 1], k: 0.1 },
       ...both((s) => [{ a: [s * 0.115, 1.735, 0.09], r: 0.055, k: 0.05 }, { a: [s * 0.195, 1.81, 0], r: 0.052, s: [0.45, 1.1, 0.8], k: 0.02 }, { a: [s * 0.045, 1.925, 0.15], b: [s * 0.12, 1.895, 0.13], r: 0.018, k: 0.03 }]),
@@ -142,7 +160,7 @@ function headBlobs(kind: Kind): Blob[] {
 }
 /** Roupa de cima; `skirt` diz até onde a barra desce. */
 function clothBlobs(kind: Kind): Blob[] {
-  const thin = kind === 'hero' ? 1 : kind === 'bride' ? 0.86 : kind === 'clown' ? 1.45 : kind === 'digger' ? 1.35 : kind === 'scarecrow' ? 1.2 : 1;
+  const thin = kind === 'hero' ? 1 : kind === 'bride' ? 0.86 : kind === 'clown' ? 1.45 : kind === 'witch' ? 1.05 : kind === 'digger' ? 1.35 : kind === 'scarecrow' ? 1.2 : 1;
   const sleeve = (s: number): Blob[] => [
     { a: [s * 0.15, 1.45, 0], b: [s * 0.42, 1.24, 0], r: 0.05 * thin, r2: 0.036 * thin, k: 0.07 },
     { a: [s * 0.42, 1.24, 0], b: [s * 0.635, 1.043, 0], r: 0.036 * thin, r2: (kind === 'count' ? 0.032 : kind === 'bride' ? 0.026 : 0.046) * thin, k: 0.025 },
@@ -156,6 +174,7 @@ function clothBlobs(kind: Kind): Blob[] {
   if (kind === 'count') trunk.push({ a: [0, 1.1, 0], b: [0, 0.98, 0], r: 0.1, k: 0.05 }, { a: [0, 1.05, -0.08], b: [0, 0.62, -0.13], r: 0.07, r2: 0.035, k: 0.05 });
   // Vestido até o chão, em sino; por dentro é oco para as pernas andarem.
   if (kind === 'bride') trunk.push({ a: [0, 1.06, 0], b: [0, 0.8, 0], r: 0.1, r2: 0.19, k: 0.05 }, { a: [0, 0.8, 0], b: [0, 0.3, -0.03], r: 0.19, r2: 0.34, k: 0.08 }, { a: [0, -0.18, -0.03], r: 0.42, s: [1.3, 0.75, 1.3], k: 0.02, cut: true }, ...both((s) => [{ a: [s * 0.155, 1.45, 0], r: 0.066, s: [1, 0.95, 0.95], k: 0.03 } as Blob]));
+  if (kind === 'witch') trunk.push({ a: [0, 1.06, 0], b: [0, 0.82, 0], r: 0.125, r2: 0.2, k: 0.05 }, { a: [0, 0.82, 0], b: [0, 0.5, -0.02], r: 0.2, r2: 0.27, k: 0.08 }, { a: [0, 0.12, -0.02], r: 0.36, s: [1.3, 0.85, 1.3], k: 0.02, cut: true });
   if (kind === 'clown') trunk.push({ a: [0, 1.12, 0.015], r: 0.185, s: [1.05, 1.1, 1], k: 0.08 }, { a: [0, 0.98, 0], b: [0, 0.84, 0], r: 0.15, r2: 0.17, k: 0.05 }, { a: [0, 0.62, 0], r: 0.19, k: 0.02, cut: true });
   if (kind === 'digger') trunk.push({ a: [0, 1.1, 0], b: [0, 0.56, 0], r: 0.15, r2: 0.235, k: 0.06 }, { a: [0, 0.24, 0], r: 0.33, k: 0.02, cut: true }, { a: [0, 1.46, -0.08], r: 0.16, s: [1.1, 0.75, 0.9], k: 0.09 });
   return [...trunk, ...both(sleeve)];
@@ -169,6 +188,7 @@ function shape(key: string, make: () => THREE.BufferGeometry) {
 }
 
 const CANDLES = [-1.5, -0.95, -0.4, 0.15, 0.7, 1.3].map((a, i) => [Math.sin(a) * 0.176, Math.cos(a) * 0.17 - 0.03, [0.07, 0.105, 0.085, 0.12, 0.075, 0.095][i]]);
+const SHROOMS = [[-0.25, 1.985, 0.12, 1.25], [-0.2, 1.985, 0.19, 0.85], [-0.3, 1.98, 0.05, 0.75], [0.24, 1.975, 0.14, 1], [0.19, 1.98, -0.24, 1.2]];
 const coin = (r: () => number) => (r() < 0.5 ? -1 : 1);
 function headgear(kind: Kind, q: Quality): THREE.Mesh[] {
   const r = rng(77), R = (a: number, b: number) => a + r() * (b - a);
@@ -221,6 +241,23 @@ function headgear(kind: Kind, q: Quality): THREE.Mesh[] {
       merged(CANDLES.map(([x, z, h]) => part(lathe([[0, 0], [0.011, 0.012], [0.009, 0.026], [0, 0.056]]), [x, 2.004 + h, z])), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 2.1, 0.7) })),
       // Cílios
       merged([-1, 1].flatMap((s) => [0, 1, 2, 3].map((i) => part(taper([[s * (0.095 + i * 0.016), 1.9 - i * 0.012, 0.182 - i * 0.012], [s * (0.107 + i * 0.022), 1.918 - i * 0.012, 0.2 - i * 0.014]], 0.0035, 0.0008, 2, 4)))), surface({ color: 0x08080c }, q)),
+    ];
+    case 'witch': return [
+      // Cabelo de musgo e raiz, com duas tranças
+      merged([
+        part(new THREE.SphereGeometry(0.182, 24, 16, 0, 6.3, 0, 1.7), [0, 1.89, -0.035], [-0.5, 0, 0]),
+        ...strands(q === 'high' ? 130 : 60, () => { const s = coin(r), a = R(0.75, 2.8), x = Math.sin(a) * s, z = Math.cos(a) * 0.75 - 0.15, L = R(0.24, 0.42); return [[[x * 0.12, 2.04, z * 0.1 - 0.02], [x * 0.185, 1.92, z * 0.18], [x * (0.21 + R(0, 0.05)), 1.78, z * 0.19 - 0.02], [x * (0.2 + R(-0.03, 0.09)), 2.0 - L, z * 0.2 + R(-0.03, 0.03)]], R(0.009, 0.017), 0.002]; }),
+        ...[-1, 1].flatMap((s) => Array.from({ length: 9 }, (_, i) => part(new THREE.SphereGeometry(0.034 - i * 0.0015, 8, 6), [s * (0.175 + Math.sin(i * 0.5) * 0.015), 1.75 - i * 0.043, 0.085 + (i % 2 ? 0.008 : -0.008)], [0, 0, i % 2 ? 0.6 : -0.6], [1, 0.95, 0.85]))),
+      ], hair(0x59603c)),
+      // Chapéu altíssimo, dobrado em três lugares
+      merged([
+        part(lathe([[0.37, -0.012], [0.38, 0], [0.28, 0.022], [0.19, 0.03], [0.172, 0.1], [0.15, 0.16]]), [0, 1.955, -0.015], [-0.12, 0, -0.05]), part(lathe([[0.37, -0.012], [0.26, 0.004], [0, 0.02]]), [0, 1.952, -0.015], [-0.12, 0, -0.05]),
+        part(taper([[0.005, 2.06, -0.035], [0.03, 2.22, -0.06], [-0.05, 2.36, -0.09], [0.045, 2.5, -0.1], [0.0, 2.62, -0.12], [0.11, 2.665, -0.1]], 0.165, 0.012, 26, 16)),
+      ], felt(0x43365c)),
+      merged([part(new THREE.CylinderGeometry(0.168, 0.178, 0.045, 28, 1, true), [0.004, 2.035, -0.028], [-0.12, 0, -0.05]), part(new THREE.TorusGeometry(0.034, 0.008, 6, 4), [0.004, 2.03, 0.148], [-0.12, 0, Math.PI / 4])], surface({ color: 0x8a5a22, rough: 0.6, double: true, tint: 'c *= 0.5 + fbm(p * 40.0);' }, q)),
+      // Cogumelos que nasceram na aba, acesos por dentro
+      merged(SHROOMS.map(([x, y, z, k]) => part(lathe([[0.012, 0], [0.009, 0.03], [0.011, 0.06], [0, 0.062]]), [x, y, z], [0, 0, x * 0.8], [k, k, k])), surface({ color: 0xc9bd9c, rough: 0.7 }, q)),
+      merged(SHROOMS.map(([x, y, z, k]) => part(lathe([[0, 0.05], [0.036, 0.048], [0.042, 0.056], [0.03, 0.08], [0, 0.09]]), [x, y, z], [0, 0, x * 0.8], [k, k, k])), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.78, 0.5) })),
     ];
     case 'clown': return [
       // Tufos ralos dos lados
@@ -308,7 +345,7 @@ export class Figure {
       { a: [s * 0.075, 1, 0], b: [s * 0.1, 0.54, 0.015], r: 0.072, r2: 0.045 }, { a: [s * 0.1, 0.54, 0.015], b: [s * 0.1, 0.12, 0], r: 0.045, r2: 0.04 }])], 0.0165, [PELVIS, ...LEGS],
       surface({ color: look.trousers, rough: 0.95, bump: WEAVE, tint: DIRT, photo: fabric('wool', DIRT, 1.2, 0.18) }, q), (x, y) => Math.sin(y * 70 + x * 30) * 0.003);
     add('shoes', () => both((s) => [
-      { a: [s * 0.1, 0.13, -0.005], b: [s * 0.1, 0.07, 0], r: 0.047, r2: 0.05 }, { a: [s * 0.1, 0.05, -0.03], b: [s * 0.105, 0.042, 0.16], r: 0.045, r2: kind === 'count' || kind === 'bride' ? 0.022 : kind === 'clown' ? 0.07 : 0.052, k: 0.04 }, ...(kind === 'clown' ? [{ a: [s * 0.115, 0.066, 0.2], r: 0.078, s: [1, 0.85, 1.15], k: 0.05 } as Blob] : [])]), 0.0125, [bone(-1, 4), bone(-1, 5), bone(1, 4), bone(1, 5)],
+      { a: [s * 0.1, 0.13, -0.005], b: [s * 0.1, 0.07, 0], r: 0.047, r2: 0.05 }, { a: [s * 0.1, 0.05, -0.03], b: [s * 0.105, 0.042, 0.16], r: 0.045, r2: kind === 'count' || kind === 'bride' || kind === 'witch' ? 0.022 : kind === 'clown' ? 0.07 : 0.052, k: 0.04 }, ...(kind === 'clown' ? [{ a: [s * 0.115, 0.066, 0.2], r: 0.078, s: [1, 0.85, 1.15], k: 0.05 } as Blob] : [])]), 0.0125, [bone(-1, 4), bone(-1, 5), bone(1, 4), bone(1, 5)],
       surface({ color: look.shoe, rough: 0.42, bump: 'fbm(p * 45.0) * 0.004', tint: 'c *= 0.6 + fbm(p * 22.0) * 0.8; r += fbm(p * 15.0) * 0.4 - 0.2;' }, q));
     for (const m of headgear(kind, q)) rigid(m, HEAD);
 
@@ -393,6 +430,11 @@ export class Figure {
       const a = Math.PI * (0.6 + u * 0.8), r = 0.17 + v * 0.24;
       return [Math.sin(a) * r * 1.1, 2.03 - v * 1.75, Math.cos(a) * r - 0.03];
     }, this.veil(), 0.15));
+    // Xale puído
+    if (kind === 'witch') this.cloths.push(new Cloth(15, 8, (u, v) => {
+      const a = Math.PI * (0.36 + u * 1.28), r = 0.12 + v * 0.2;
+      return [Math.sin(a) * r * 1.35, 1.52 - v * (0.36 + 0.24 * Math.sin(u * Math.PI)), Math.cos(a) * r];
+    }, surface({ color: 0x31503f, rough: 0.9, double: true, cloth: true, sheen: 0.2, photo: fabric('wool', 'c *= 0.6 + fbm(p * 9.0) * 0.8;', 0.9, 0.2), bump: 'sin(p.x * 260.0) * sin(p.y * 260.0) * 0.001', tint: 'c *= 0.6 + fbm(p * 9.0) * 0.8;' }, q), 0.16));
     if (kind === 'count') this.cloths.push(new Cloth(15, 14, (u, v) => {
       const a = Math.PI * (0.62 + u * 0.76), r = 0.15 + v * 0.3;
       return [Math.sin(a) * r * 1.2, 1.5 - v * 1.32, Math.cos(a) * r];
