@@ -1,7 +1,7 @@
 import '@fontsource/mystery-quest/latin-400.css';
 import './style.css';
 import type { Hand } from './body';
-import { portraits } from './game/portraits';
+import type { Quality } from './game/art';
 import { LEVEL_IDS, pick, RIVAL_IDS } from './game/rivals';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
@@ -22,6 +22,7 @@ const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input
 radio('hand', pick(['right', 'left'], load('hand'), 'right')).checked = true;
 radio('level', pick(LEVEL_IDS, load('level'), 'medium')).checked = true;
 radio('rival', pick(RIVAL_IDS, load('rival'), 'scarecrow')).checked = true;
+radio('quality', pick(['high', 'low'], load('quality'), 'high')).checked = true;
 
 async function keepAwake() {
   try { await navigator.wakeLock?.request('screen'); } catch { /* opcional */ }
@@ -33,7 +34,7 @@ function showError(text: string | null) {
 
 async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonElement) {
   unlockSound();
-  for (const n of ['hand', 'level', 'rival']) save(n, chosen(n));
+  for (const n of ['hand', 'level', 'rival', 'quality']) save(n, chosen(n));
   const hand = chosen('hand') as Hand;
   const level = pick(LEVEL_IDS, chosen('level'), 'medium'), rival = pick(RIVAL_IDS, chosen('rival'), 'scarecrow');
   vision.setHand(hand);
@@ -41,6 +42,8 @@ async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonE
   buttons.forEach((b) => (b.disabled = true));
   try {
     if (camera) await vision.start((text) => (button.textContent = text));
+    button.textContent = 'Montando a quadra…';
+    await new Promise((done) => setTimeout(done, 40)); // deixa o texto aparecer antes do trabalho pesado
     $('start').hidden = true;
     $(name).hidden = false;
     // A mesma câmera aparece grande no teste e pequena no jogo.
@@ -48,7 +51,7 @@ async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonE
     $('preview').hidden = !vision.running;
     if (vision.running) vision.resume();
     void keepAwake();
-    mode = name === 'game' ? gameMode(vision, hand, level, rival, leave) : testMode(vision, hand === 'right' ? 'direita' : 'esquerda');
+    mode = name === 'game' ? gameMode(vision, hand, level, rival, chosen('quality') as Quality, leave) : testMode(vision, hand === 'right' ? 'direita' : 'esquerda');
   } catch (e) {
     console.error(e);
     $('start').hidden = false;
@@ -80,10 +83,3 @@ document.addEventListener('visibilitychange', () => {
   vision.resume();
 });
 
-// Os retratos são desenhados na hora; sem 3D, os cartões ficam só com o texto.
-try {
-  for (const [id, src] of Object.entries(portraits())) {
-    $<HTMLImageElement>(`face-${id}`).src = src;
-    $(`face-${id}`).hidden = false;
-  }
-} catch (e) { console.warn('Sem retratos', e); }

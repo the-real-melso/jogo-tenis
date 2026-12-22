@@ -23,27 +23,29 @@ async function keyboard() {
   await page.screenshot({ path: `${shots}/g-inicio.png`, fullPage: false });
   await page.click('text=Conde');
   await page.click('text=Difícil');
+  await page.click('text=Leve'); // sem placa de vídeo, o modo Alta não roda em tempo real
   await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
   check('rival escolhido aparece no placar', (await page.textContent('#rivalName')) === 'Conde');
   await page.waitForFunction(() => match.canServe);
   await page.screenshot({ path: `${shots}/g-saque.png` });
   await page.keyboard.press('f');
   // Rebate a primeira bola pelo teclado, em tempo real.
   await page.waitForFunction(() => match.receiver === 'me' && match.phase === 'rally', null, { timeout: 15000 });
-  await page.waitForFunction(() => match.contact.time - match.time < 0.5, null, { polling: 'raf' });
-  await page.screenshot({ path: `${shots}/g-troca.png` });
-  const load = await page.evaluate(() => { view.renderer.info.autoReset = true; const r = view.renderer.info; return { draws: r.render.calls, tris: r.render.triangles, geos: r.memory.geometries, tex: r.memory.textures }; });
-  check('até 120 chamadas de desenho', load.draws <= 120, JSON.stringify(load));
   const fire = () => page.evaluate(() => new Promise((done) => {
     const f = () => {
       if (match.time < match.contact.time - 0.02) return requestAnimationFrame(f);
+      const cue = document.getElementById('cue').textContent;
       dispatchEvent(new KeyboardEvent('keydown', { key: match.side[0] }));
-      done(match.receiver);
+      done([match.receiver, cue]);
     };
     f();
   }));
-  check('nenhum aviso de lado', (await page.textContent('#cue')) === '');
-  check('tecla rebate a bola', (await fire()) === 'cpu');
+  const [receiver, cue] = await fire();
+  check('nenhum aviso de lado', cue === '', cue);
+  check('tecla rebate a bola', receiver === 'cpu');
+  const load = await page.evaluate(() => { view.renderer.info.autoReset = true; const r = view.renderer.info; return { draws: r.render.calls, tris: r.render.triangles, geos: r.memory.geometries, tex: r.memory.textures }; });
+  check('até 120 chamadas de desenho', load.draws <= 120, JSON.stringify(load));
   await page.waitForTimeout(120);
   await page.screenshot({ path: `${shots}/g-batida.png` });
   // Acelera o resto da partida.
@@ -71,11 +73,18 @@ async function keyboard() {
   for (const [text, id] of [['Espantalho', 'scarecrow'], ['Conde', 'count'], ['Coveiro', 'digger']]) {
     await page.click(`text=${text}`);
     await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
     await page.waitForFunction(() => match.canServe);
     await page.screenshot({ path: `${shots}/g-${id}.png`, clip: { x: 330, y: 110, width: 160, height: 100 } });
     await page.click('#exit');
   }
   await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
+  const memory = () => page.evaluate(() => JSON.stringify(view.renderer.info.memory));
+  await page.waitForFunction(() => match.canServe);
+  const first = await memory();
+  for (let i = 0; i < 3; i++) { await page.click('#exit'); await page.click('#nocam'); await page.waitForSelector('#game:not([hidden])'); await page.waitForFunction(() => match.canServe); }
+  check('entrar e sair não acumula memória', (await memory()) === first, first);
   await page.setViewportSize({ width: 390, height: 780 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${shots}/g-retrato.png` });
@@ -84,7 +93,7 @@ async function keyboard() {
 
 async function withCamera() {
   const { browser, page } = await open(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`]);
-  await page.click('#play');
+  await page.click('text=Leve'); await page.click('#play');
   await page.waitForSelector('#game:not([hidden])', { timeout: 60000 });
   await page.waitForFunction(() => match.phase !== 'serve', null, { timeout: 30000 });
   check('golpe na câmera saca', true);

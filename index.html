@@ -20,9 +20,9 @@
   <section id="choices">
     <fieldset>
       <legend>Adversário</legend>
-      <label><input type="radio" name="rival" value="scarecrow"><span><img id="face-scarecrow" alt="" hidden><b>Espantalho</b><small>Devolve quase tudo, sem força</small></span></label>
-      <label><input type="radio" name="rival" value="count"><span><img id="face-count" alt="" hidden><b>Conde</b><small>Ataca forte, erra mais</small></span></label>
-      <label><input type="radio" name="rival" value="digger"><span><img id="face-digger" alt="" hidden><b>Coveiro</b><small>Saca forte, corre pouco</small></span></label>
+      <label><input type="radio" name="rival" value="scarecrow"><span><img id="face-scarecrow" src="./faces/scarecrow.webp" alt=""><b>Espantalho</b><small>Devolve quase tudo, sem força</small></span></label>
+      <label><input type="radio" name="rival" value="count"><span><img id="face-count" src="./faces/count.webp" alt=""><b>Conde</b><small>Ataca forte, erra mais</small></span></label>
+      <label><input type="radio" name="rival" value="digger"><span><img id="face-digger" src="./faces/digger.webp" alt=""><b>Coveiro</b><small>Saca forte, corre pouco</small></span></label>
     </fieldset>
     <fieldset>
       <legend>Nível</legend>
@@ -30,11 +30,18 @@
       <label><input type="radio" name="level" value="medium"><span>Médio</span></label>
       <label><input type="radio" name="level" value="hard"><span>Difícil</span></label>
     </fieldset>
+    <div class="pair options">
     <fieldset>
       <legend>Sua mão</legend>
       <label><input type="radio" name="hand" value="right"><span>Destro</span></label>
       <label><input type="radio" name="hand" value="left"><span>Canhoto</span></label>
     </fieldset>
+    <fieldset>
+      <legend>Visual</legend>
+      <label><input type="radio" name="quality" value="high"><span>Alta</span></label>
+      <label><input type="radio" name="quality" value="low"><span>Leve</span></label>
+    </fieldset>
+    </div>
   </section>
   <section id="actions">
     <button id="play" class="main">Jogar com a câmera</button>

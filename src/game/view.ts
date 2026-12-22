@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { Hand } from '../body';
 import type { Stroke } from '../swing';
-import { BALL_GREEN, disposeScene, glow } from './art';
+import { BALL_GREEN, disposeScene, glow, type Quality } from './art';
 import { Figure } from './characters';
 import type { Match } from './match';
 import type { RivalId } from './rivals';
+import { Post } from './post';
+import { makeSky } from './sky';
 import { Sparks, World } from './world';
 
 /** A bola é desenhada maior que a real para ser vista a 2 m da tela. */
@@ -12,18 +14,14 @@ const BALL_SIZE = 0.16;
 const TRAIL = 14;
 const FOV = 44;
 
-export function lights(scene: THREE.Scene) {
-  scene.add(new THREE.HemisphereLight(0xcfc4ff, 0x5a4490, 2.1));
-  const moon = new THREE.DirectionalLight(0xfff0d0, 2.2);
-  moon.position.set(9, 13, 7);
-  scene.add(moon);
-}
-
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(FOV, 2, 0.1, 160);
-  private world = new World();
+  private camera = new THREE.PerspectiveCamera(FOV, 2, 0.3, 400);
+  private world: World;
+  private sky: ReturnType<typeof makeSky>;
+  private post: Post | null = null;
+  private moon = new THREE.DirectionalLight(0xffc08a, 2.5);
   private sparks = new Sparks();
   private ball: THREE.Mesh;
   private halo = glow('rgba(182,255,60,.55)', 1.25);
@@ -37,20 +35,44 @@ export class View {
   /** Resolução do desenho; cai sozinha se o aparelho não der conta. */
   private quality = Math.min(devicePixelRatio, 1.75);
   private slow = 0;
+  private effects = false;
 
-  constructor(canvas: HTMLCanvasElement, hand: Hand, rival: RivalId) {
+  constructor(canvas: HTMLCanvasElement, hand: Hand, rival: RivalId, q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.scene.background = new THREE.Color(0x120c2c);
-    this.scene.fog = new THREE.Fog(0x4a3580, 34, 105);
-    lights(this.scene);
+    const { renderer: r, scene, moon } = this;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.3;
+    this.sky = makeSky(r);
+    scene.environment = this.sky.env;
+    scene.environmentIntensity = 1.9;
+    scene.fog = new THREE.FogExp2(0x141325, 0.0125);
+    this.world = new World(q);
+    // A luz vem do lado da lua, só que mais alta que ela, para as sombras caberem na quadra.
+    moon.position.set(11, 14, -26);
+    const front = new THREE.DirectionalLight(0x93a9ff, 0.95);
+    front.position.set(-9, 12, 20);
+    scene.add(this.sky.dome, moon, front);
+    if (q === 'high') {
+      r.shadowMap.enabled = moon.castShadow = true;
+      r.shadowMap.type = THREE.PCFShadowMap;
+      moon.shadow.mapSize.set(2048, 2048);
+      moon.shadow.bias = -0.0006;
+      moon.shadow.normalBias = 0.035;
+      moon.shadow.radius = 3;
+      Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -15, near: 5, far: 62 });
+      this.post = new Post();
+      this.effects = true;
+    }
 
     const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, fog: false });
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_SIZE, 18, 12), basic(BALL_GREEN));
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(BALL_SIZE * 1.3, 18), basic(0x05020c, 0.6));
     this.shadow.rotation.x = -Math.PI / 2;
     for (let i = 0; i < TRAIL; i++) this.trail.push(new THREE.Mesh(this.ball.geometry, basic(BALL_GREEN, 0.4 * (1 - i / TRAIL))));
-    this.me = new Figure('hero', -1, hand === 'right' ? 1 : -1);
-    this.cpu = new Figure(rival, 1, 1);
+    if (q === 'high') (this.ball.material as THREE.MeshBasicMaterial).color.setRGB(0.26, 1.1, 0.02); // o tratamento de filme puxa para o amarelo
+    else for (const b of [this.ball, ...this.trail]) (b.material as THREE.MeshBasicMaterial).toneMapped = false;
+    this.me = new Figure('hero', -1, hand === 'right' ? 1 : -1, q);
+    this.cpu = new Figure(rival, 1, 1, q);
     this.scene.add(this.world.root, this.sparks.mesh, this.ball, this.halo, this.shadow, ...this.trail, this.me.root, this.cpu.root);
   }
 
@@ -66,6 +88,9 @@ export class View {
     this.me.mood = !winner ? 'play' : winner === 'me' ? 'cheer' : 'sad';
     this.cpu.mood = !winner ? 'play' : winner === 'cpu' ? 'cheer' : 'sad';
   }
+
+  /** Para o relatório: resolução em uso e se os efeitos caíram. */
+  get state() { return ` (${this.quality.toFixed(2)}x${this.moon.castShadow || !this.effects ? '' : ', sem efeitos'})`; }
 
   render(m: Match, dt: number) {
     this.adapt(dt);
@@ -96,18 +121,24 @@ export class View {
     this.shake = Math.max(0, this.shake - dt * 0.6);
     const jolt = () => (Math.random() - 0.5) * this.shake;
     this.camX += (m.me.x * 0.35 - this.camX) * Math.min(1, dt * 5);
-    this.camera.position.set(this.camX + jolt(), 5.9 + jolt(), 23.2);
-    this.camera.lookAt(this.camX * 0.55, 0.9, 2);
-    this.renderer.render(this.scene, this.camera);
+    this.camera.position.set(this.camX + jolt(), 5.2 + jolt(), 23.4);
+    this.camera.lookAt(this.camX * 0.55, 0.95, 2);
+    if (this.post) this.post.render(this.renderer, this.scene, this.camera, dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /** Uns 2 s seguidos abaixo de ~36 quadros/s reduzem a resolução um degrau. */
   private adapt(dt: number) {
     if (!dt) return;
     this.slow = Math.max(0, this.slow + (dt > 0.028 ? dt : -dt * 2));
-    if (this.slow < 2 || this.quality <= 0.75) return;
-    this.quality = Math.max(0.75, this.quality * 0.8);
+    if (this.slow < 2) return;
     this.slow = 0;
+    if (this.post && this.quality <= 1) {
+      // Primeiro a resolução, depois as sombras e o tratamento de filme.
+      this.post.dispose();
+      this.post = null;
+      this.moon.castShadow = false;
+    } else this.quality = Math.max(0.75, this.quality * 0.8);
   }
 
   private resize() {
@@ -118,6 +149,8 @@ export class View {
     if (!w || !h || (size.x === w && size.y === h && this.renderer.getPixelRatio() === ratio)) return;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
+    const px = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.post?.resize(px.x, px.y);
     this.camera.aspect = w / h;
     // Em pé, abre o ângulo para a quadra caber na largura.
     this.camera.fov = w / h > 1.3 ? FOV : Math.min(80, FOV * (1.3 / (w / h)));
@@ -126,6 +159,8 @@ export class View {
 
   dispose() {
     disposeScene(this.scene);
+    this.post?.dispose();
+    this.sky.dispose();
     this.renderer.dispose();
   }
 }

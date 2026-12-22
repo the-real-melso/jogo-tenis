@@ -69,9 +69,11 @@ h2:focus { outline: none; }
 #cue.hit { color: var(--ball); }
 #howto { bottom: 4px; font-size: .8125rem; color: var(--dim); }
 @media (orientation: portrait) { #score { left: 40%; } #score span { display: none; } }
-fieldset img { width: 100%; max-width: 96px; aspect-ratio: 1; margin: -4px auto 0; display: block; }
+fieldset img { width: 100%; max-width: 84px; aspect-ratio: 1; margin: -4px auto 0; display: block; }
 #over { min-width: min(30rem, 94vw); }
 #overFace { float: right; width: 112px; margin: -8px -4px 0 8px; }
 fieldset span { background: #1b1338e6; }
 #nocam, #open { background: #1b1338e6; }
 @media (orientation: portrait) { #corner { flex-direction: column; } }
+.options { gap: 12px; align-items: start; }
+.options fieldset { flex: 1; }

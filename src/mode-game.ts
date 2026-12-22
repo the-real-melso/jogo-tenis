@@ -1,3 +1,4 @@
+import type { Quality } from './game/art';
 import type { Hand } from './body';
 import { Match, type GameEvent } from './game/match';
 import { levelFor, RIVALS, type LevelId, type RivalId } from './game/rivals';
@@ -12,7 +13,7 @@ const STEP = 1 / 120;
 const PAUSE_AFTER = 1500; // ms fora do quadro até pausar
 
 /** Partida contra a IA. Nada na tela julga o tempo do golpe: quem joga se guia pela bola. `vision` ligada = joga com o corpo; senão, teclas ou toque. */
-export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: RivalId, onExit: () => void) {
+export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: RivalId, quality: Quality, onExit: () => void) {
   const rival = RIVALS[rivalId].name;
   const REASON = {
     me: { out: 'Sua bola foi fora', net: 'Sua bola parou na rede', missed: `Ponto do ${rival}` },
@@ -20,7 +21,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
   };
   const canvas = $<HTMLCanvasElement>('court');
   const over = $<HTMLDialogElement>('over');
-  const view = new View(canvas, hand, rivalId);
+  const view = new View(canvas, hand, rivalId, quality);
   const withCamera = vision.running;
   let match: Match;
   let live = true;
@@ -87,7 +88,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, rivalId: 
       `Golpes ${stats.hits}, furados ${stats.whiffs}, lado trocado ${stats.wrong}`,
       `Tempo do golpe (mediana): ${off === null ? '–' : `${Math.abs(Math.round(off))} ms ${off < 0 ? 'cedo' : 'tarde'}`}`,
       `Pontos: ${Object.entries(tally).map(([k, n]) => `${k} ${n}`).join(', ')}`,
-      `Jogo: ${frame ? Math.round(1000 / frame) : '–'} quadros/s`,
+      `Visual ${quality === 'high' ? 'alta' : 'leve'}${view.state}; jogo: ${frame ? Math.round(1000 / frame) : '–'} quadros/s`,
       ...(withCamera ? [vision.summary] : []),
       navigator.userAgent,
     ].join('\n'));

@@ -3,7 +3,7 @@
 Tênis no navegador, sem controle: a câmera lê o movimento do braço.
 Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 
-**Etapa atual: 4, visual gótico.** Regras em `src/game/match.ts`, níveis e adversários em `rivals.ts`, personagens em `characters.ts`, cenário em `world.ts`, música em `src/music.ts`. Tudo é gerado por código; a fonte é Mystery Quest (licença OFL).
+**Etapa atual: 4b, render realista.** Regras em `src/game/match.ts`, níveis e adversários em `rivals.ts`. Desenho: `art.ts` (materiais), `sky.ts` (céu e luz), `sculpt.ts` (escultura), `characters.ts` (bonecos), `cloth.ts` (panos), `world.ts` (cenário), `post.ts` (tratamento de filme), `view.ts` (junta tudo). Modos Alta e Leve. Os retratos em `public/faces` são fotos de `e2e/lab.html?retrato=count`. Tudo é gerado por código; a fonte é Mystery Quest (licença OFL).
 
 Decisão do projeto: nada na tela julga ou marca o tempo nem o lado do golpe; o jogador se guia pela bola.
 
