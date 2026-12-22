@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MOON, NOISE } from './art';
+import { photos } from './photos';
 
 const m = `vec3(${MOON.toArray().map((v) => v.toFixed(4)).join(',')})`;
 /** Crepúsculo com nuvens acesas por trás; alfa = quanto a nuvem cobre. */
@@ -21,13 +22,29 @@ vec4 sky(vec3 d){
   return vec4(c * vec3(0.40, 0.43, 0.52), cover);
 }`;
 
+/** O mesmo céu com nuvens de verdade: a foto dá a forma, a lua e a hora dão a cor. */
+const PHOTO_SKY = `uniform sampler2D clouds;
+vec4 sky(vec3 d){
+  float h = max(d.y, 0.0), k = max(dot(d, ${m}), 0.0), e = asin(clamp(d.y, 0.0, 1.0));
+  float n = texture2D(clouds, vec2(atan(d.x, -d.z) / 6.28318 + 0.30, clamp(e / 1.2566, 0.004, 0.996))).r;
+  float near = pow(k, 7.0), tight = pow(k, 60.0);
+  vec3 dark = mix(vec3(0.105, 0.075, 0.150), vec3(0.016, 0.022, 0.062), pow(min(h * 1.6, 1.0), 0.6));
+  vec3 light = mix(vec3(0.62, 0.42, 0.52), vec3(0.16, 0.19, 0.36), min(h * 1.5, 1.0));
+  float t = smoothstep(0.16, 0.82, n);
+  vec3 c = mix(dark, light, t * t);
+  c += vec3(1.0, 0.50, 0.24) * near * (0.10 + t * 0.85) * exp(-h * 1.6) + vec3(1.0, 0.70, 0.42) * tight * (0.25 + t);
+  if (d.y < 0.0) c = mix(c, vec3(0.035, 0.028, 0.05), smoothstep(0.0, -0.12, d.y));
+  return vec4(c * vec3(0.40, 0.43, 0.52), smoothstep(0.55, 0.25, n) * 0.9);
+}`;
+
 const FULL = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Pedaço do céu que a câmera enxerga: azimute e elevação, em radianos. */
 const VIEW = { az: 1.45, low: -0.08, high: 1.05 };
 
-function bake(renderer: THREE.WebGLRenderer, w: number, h: number, type: THREE.TextureDataType, body: string) {
+function bake(renderer: THREE.WebGLRenderer, w: number, h: number, type: THREE.TextureDataType, real: boolean, body: string) {
   const rt = new THREE.WebGLRenderTarget(w, h, { type, depthBuffer: false });
-  const mat = new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: `varying vec2 vUv;\n${SKY}\nvoid main(){ ${body} }`, depthTest: false, depthWrite: false });
+  const kit = real ? photos() : null;
+  const mat = new THREE.ShaderMaterial({ uniforms: kit ? { clouds: { value: kit.clouds } } : {}, vertexShader: FULL, fragmentShader: `varying vec2 vUv;\n${kit ? PHOTO_SKY : SKY}\nvoid main(){ ${body} }`, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   renderer.setRenderTarget(rt);
   renderer.render(quad, new THREE.Camera());
@@ -38,11 +55,11 @@ function bake(renderer: THREE.WebGLRenderer, w: number, h: number, type: THREE.T
 }
 
 /** Céu visível (mapa pronto + lua nítida) e a luz que ele joga na cena. */
-export function makeSky(renderer: THREE.WebGLRenderer) {
-  const view = bake(renderer, 1536, 640, THREE.UnsignedByteType, `
+export function makeSky(renderer: THREE.WebGLRenderer, real: boolean) {
+  const view = bake(renderer, 1536, 640, THREE.UnsignedByteType, real, `
     float a = (vUv.x * 2.0 - 1.0) * ${VIEW.az.toFixed(3)}, e = mix(${VIEW.low.toFixed(3)}, ${VIEW.high.toFixed(3)}, vUv.y);
     vec4 s = sky(vec3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))); gl_FragColor = vec4(sqrt(s.rgb * 0.5), s.a);`);
-  const pano = bake(renderer, 512, 256, THREE.HalfFloatType, `
+  const pano = bake(renderer, 512, 256, THREE.HalfFloatType, real, `
     float a = (vUv.x - 0.5) * 6.28318, e = (vUv.y - 0.5) * 3.14159;
     vec3 d = vec3(cos(a) * cos(e), sin(e), sin(a) * cos(e)); vec3 c = sky(d).rgb;
     c += vec3(1.0, 0.72, 0.45) * smoothstep(0.990, 0.999, dot(d, ${m})) * 14.0; gl_FragColor = vec4(c, 1.0);`);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { photoInfo, photos, type Photo } from './photos';
 
 export const BALL_GREEN = 0xb6ff3c;
 /** Direção da lua, baixa e atrás do adversário. */
@@ -36,30 +37,74 @@ interface Surface {
   /** GLSL: altera `c` (cor) e `r` (aspereza) a partir de `p`. */
   tint?: string;
   double?: boolean;
+  /** Pano que se mexe: o desenho vem do atributo `rest`, não da posição. */
+  cloth?: boolean;
+  /** Pele: a luz atravessa um pouco na borda da sombra. */
+  skin?: boolean;
+  /** Brilho aveludado de tecido visto de lado. */
+  sheen?: number;
+  /** Material fotografado, quando baixado. `top` = projetado de cima; `tri` = dos três lados. `tint` substitui o de cima e recebe
+   *  também `ph` (cor da foto) e `tone` (a foto dividida pela sua média, para tingir). */
+  photo?: { name: Photo; how: 'top' | 'tri'; size?: number; strength?: number; tint: string; bump?: string };
   vertexColors?: boolean;
 }
 
 /** Material físico cujo relevo e desgaste são calculados na superfície, sem imagens. */
 export function surface(s: Surface, q: Quality): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color: s.color, roughness: s.rough ?? 0.85, metalness: s.metal ?? 0, side: s.double ? THREE.DoubleSide : THREE.FrontSide, vertexColors: !!s.vertexColors });
-  const bump = q === 'high' ? s.bump : undefined;
+  const o = { color: s.color, roughness: s.rough ?? 0.85, metalness: s.metal ?? 0, side: s.double ? THREE.DoubleSide : THREE.FrontSide, vertexColors: !!s.vertexColors };
+  const m = q === 'high' && s.sheen ? new THREE.MeshPhysicalMaterial({ ...o, sheen: s.sheen, sheenRoughness: 0.5, sheenColor: new THREE.Color(s.color).lerp(new THREE.Color(0xffffff), 0.35) }) : new THREE.MeshStandardMaterial(o);
+  const kit = q === 'high' ? photos() : null, ph = kit && s.photo ? s.photo : null;
+  const bump = q === 'high' ? (ph ? ph.bump : s.bump) : undefined; // com foto, só as dobras grandes
+  const tint = ph ? ph.tint : s.tint;
+  const shot = ph ? photoCode(ph) : '';
+  // Inclinação da foto somada à do relevo calculado; as duas viram a mesma perturbação da normal.
+  const slope = (d: string) => [bump && `${d}(h)`, ph && `dot(phG, ${d}(vRest))`].filter(Boolean).join(' + ');
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    if (ph) { sh.uniforms.phMap = { value: kit!.tex[ph.name].map }; sh.uniforms.phRelief = { value: kit!.tex[ph.name].relief }; }
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest, vRestN;${s.cloth ? 'attribute vec3 rest;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = ${s.cloth ? 'rest' : 'position'}; vRestN = ${s.cloth ? 'vec3(0.0, 0.0, 1.0)' : 'normal'};`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\n${NOISE}\n${bump ? `float heightAt(vec3 p){ return ${bump}; }` : ''}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${s.tint ? `{ vec3 p = vRest; vec3 c = diffuseColor.rgb; float r = roughnessFactor; ${s.tint} diffuseColor.rgb = c; roughnessFactor = clamp(r, 0.05, 1.0); }` : ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump ? `{
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRest, vRestN;\n${NOISE}\n${shot}\n${bump ? `float heightAt(vec3 p){ return ${bump}; }` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${tint ? `{ vec3 p = vRest; vec3 c = diffuseColor.rgb; float r = roughnessFactor; ${ph ? 'takePhoto(p); vec3 ph = phC, tone = phC / phMean; r = phR;' : ''} ${tint} diffuseColor.rgb = c; roughnessFactor = clamp(r, 0.05, 1.0); }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump || ph ? `{
         vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
-        float h = heightAt(vRest);
+        ${bump ? 'float h = heightAt(vRest);' : ''}
         // Longe demais o relevo vira chuvisco: some aos poucos.
-        float keep = 1.0 - smoothstep(0.012, 0.05, length(fwidth(vRest)));
+        float keep = ${ph && !bump ? '1.0' : '1.0 - smoothstep(0.012, 0.05, length(fwidth(vRest)))'};
         vec3 r1 = cross(py, normal), r2 = cross(normal, px);
         float det = dot(px, r1) * faceDirection;
-        normal = normalize(abs(det) * normal - sign(det) * keep * (dFdx(h) * r1 + dFdy(h) * r2));
+        normal = normalize(abs(det) * normal - sign(det) * keep * ((${slope('dFdx')}) * r1 + (${slope('dFdy')}) * r2));
       }` : ''}`);
+    if (s.skin && q === 'high') sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { float w = dot(normal, directionalLights[0].direction);
+        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.60, 0.20, 0.13) * smoothstep(-0.55, 0.05, w) * smoothstep(0.55, 0.0, w) * 0.16; }`);
   };
-  m.customProgramCacheKey = () => `${bump ?? ''}|${s.tint ?? ''}`;
+  m.customProgramCacheKey = () => `${bump ?? ''}|${tint ?? ''}|${shot}|${!!s.cloth}|${!!s.skin}`;
   return m;
+}
+
+/** Lê a foto em `p`: enche `phC` (cor), `phR` (aspereza) e `phG` (inclinação do relevo). */
+function photoCode({ name, how, size, strength = 1 }: NonNullable<Surface['photo']>) {
+  const i = photoInfo(name), k = (1 / (size ?? i.size)).toFixed(4);
+  return `uniform sampler2D phMap, phRelief;
+  const vec3 phMean = vec3(${i.mean.join(', ')});
+  vec3 phC, phG; float phR;
+  void shot(vec2 uv, float w, vec3 U, vec3 V){
+    phC += texture2D(phMap, uv).rgb * w;
+    vec3 n = texture2D(phRelief, uv).rgb;
+    vec2 g = n.xy * 2.0 - 1.0; g /= -max(sqrt(max(1.0 - dot(g, g), 0.0)), 0.35);
+    phG += (U * g.x + V * g.y) * w * ${strength.toFixed(2)}; phR += n.z * w;
+  }
+  void takePhoto(vec3 p){
+    phC = phG = vec3(0.0); phR = 0.0;
+    ${how === 'top' ? `// Duas leituras em tamanhos e ângulos diferentes escondem a repetição.
+    float m = smoothstep(0.42, 0.58, fbm(p * 0.35 + 5.0));
+    vec2 a = p.xz * ${k} * vec2(1.0, -1.0), b = mat2(0.819, 0.574, -0.574, 0.819) * a * 0.83 + 0.37;
+    shot(a, 1.0 - m, vec3(1,0,0), vec3(0,0,-1)); shot(b, m, vec3(0.819,0,0.574).xyz, vec3(0.574,0,-0.819));` : `
+    vec3 w = pow(abs(normalize(vRestN)), vec3(4.0)); w /= w.x + w.y + w.z;
+    vec3 q = p * ${k};
+    shot(q.zy, w.x, vec3(0,0,1), vec3(0,1,0)); shot(q.xz, w.y, vec3(1,0,0), vec3(0,0,1)); shot(q.xy, w.z, vec3(1,0,0), vec3(0,1,0));`}
+  }`;
 }
 
 /** Peça posicionada, pronta para juntar com outras; a cor só importa em materiais com `vertexColors`. */

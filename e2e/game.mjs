@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | dedo | alta | camera.mjpeg [calibrar | offline]]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -207,6 +207,27 @@ async function noInternet() {
   check('sem internet: joga com câmera', await again.isVisible('#preview'));
   await browser.close();
 }
-await (camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
+/** Modo Alta: baixa os materiais, não acumula memória entre partidas e abre mesmo se eles falharem. */
+async function highQuality() {
+  const { browser, page } = await open();
+  await page.setViewportSize({ width: 400, height: 200 });
+  const enter = async () => { await page.click('#nocam'); await page.waitForSelector('#game:not([hidden])', { timeout: 60000 }); await page.waitForFunction(() => match.canServe && view.renderer.info.render.frame > 3, null, { timeout: 60000 }); };
+  const memory = () => page.evaluate(() => JSON.stringify(view.renderer.info.memory));
+  await enter();
+  const first = await memory();
+  await page.click('#exit'); await enter();
+  await page.click('#exit'); await enter();
+  check('Alta: entrar e sair não acumula memória', (await memory()) === first, first + ' ' + (await memory()));
+  await page.context().route('**/photos/**', (r) => r.abort());
+  await page.context().addInitScript(() => { delete Navigator.prototype.serviceWorker; });
+  const other = await page.context().newPage();
+  await other.goto(url);
+  await other.setViewportSize({ width: 400, height: 200 });
+  await other.click('#nocam');
+  await other.waitForSelector('#game:not([hidden])', { timeout: 60000 });
+  check('Alta: abre mesmo sem os materiais', true);
+  await browser.close();
+}
+await (camera === 'alta' ? highQuality() : camera === 'dedo' ? finger() : process.argv[4] === 'offline' ? noInternet() : process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

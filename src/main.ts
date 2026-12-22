@@ -4,6 +4,7 @@ import type { Hand } from './body';
 import type { Quality } from './game/art';
 import { FOE_IDS, LEVEL_IDS, pick } from './game/rivals';
 import { calibrateMode } from './mode-calibrate';
+import { loadPhotos } from './game/photos';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
 import { offline } from './offline';
@@ -61,6 +62,7 @@ async function enter(name: 'game' | 'test' | 'calib', camera: boolean, button: H
   buttons.forEach((b) => (b.disabled = true));
   try {
     if (camera) await vision.start((text) => (button.textContent = text));
+    if (chosen('quality') === 'high' && name === 'game') await loadPhotos((text) => (button.textContent = text));
     button.textContent = 'Montando a quadra…';
     await new Promise((done) => setTimeout(done, 40)); // deixa o texto aparecer antes do trabalho pesado
     if (vision.running) vision.resume();

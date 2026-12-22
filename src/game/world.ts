@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALL_GREEN, canvasTexture, glow, merged, NOISE, part, surface, taper, type Quality, type V3 } from './art';
+import { photos } from './photos';
 import { COURT } from './physics';
 import { rng } from './rng';
 
@@ -25,6 +26,10 @@ export class World {
     this.grass();
     this.trees();
     this.graveyard();
+    this.statues();
+    this.litter();
+    this.forest();
+    this.pumpkins();
     this.village();
     this.lanterns();
     this.watchers();
@@ -47,6 +52,7 @@ export class World {
     const m = new THREE.Mesh(g, surface({
       color: 0x4b4032, rough: 0.97, bump: 'fbm(p * 5.0) * 0.09 + fbm(p * 1.3) * 0.12',
       tint: 'float a = fbm(p * 0.5), b = fbm(p * 6.0); c = mix(c, vec3(0.060, 0.058, 0.030), smoothstep(0.35, 0.6, a)); c *= 0.45 + b * 1.05;',
+      photo: { name: 'leaves', how: 'top', tint: 'float a = fbm(p * 0.22), b = fbm(p * 1.1 + 4.0); c = ph * mix(vec3(2.5, 1.75, 1.25), vec3(1.0, 1.05, 0.8), smoothstep(0.35, 0.6, a)) * (0.55 + b); c = mix(c, vec3(0.045, 0.042, 0.022) * (0.5 + b), smoothstep(26.0, 50.0, -p.z) * 0.8);' },
     }, this.q));
     m.receiveShadow = true;
     this.root.add(m);
@@ -60,6 +66,38 @@ export class World {
       float ln = max(LINE(abs(p.x) - ${W.toFixed(3)}, 0.05, e) * inZ, LINE(abs(p.z) - ${L.toFixed(3)}, 0.065, f) * inX);
       ln = max(ln, LINE(abs(p.z) - ${S.toFixed(3)}, 0.05, f) * inX);
       ln = max(ln, LINE(p.x, 0.05, e) * step(abs(p.z), ${S.toFixed(3)}));`;
+    if (photos()) {
+      // Em volta, paralelepípedo molhado; no centro, um piso de cimento pintado, um dedo acima.
+      const around = new THREE.Mesh(new THREE.PlaneGeometry(W * 2 + 6.4, L * 2 + 10).rotateX(-Math.PI / 2).translate(0, 0.002, 0.4), surface({
+        color: 0xffffff, photo: { name: 'cobble', how: 'top', strength: 1.3, tint: `float n = fbm(p * 0.7), wet = smoothstep(0.46, 0.60, fbm(p * 0.42 + 21.0));
+          c = ph * vec3(0.62, 0.64, 0.74) * (0.45 + n * 0.9);
+          c = mix(c, vec3(0.030, 0.036, 0.016), smoothstep(0.52, 0.68, fbm(p * 1.6 + 2.0)) * 0.55 * smoothstep(0.9, 0.5, tone.g));
+          r = mix(r, 0.24 + 0.2 * smoothstep(0.6, 1.2, tone.g), wet); c *= 1.0 - wet * 0.42;` },
+      }, this.q));
+      const X = W + 0.32, Z = L + 0.42;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(X * 2, 0.05, Z * 2).translate(0, -0.008, 0), surface({
+        color: 0xffffff, photo: { name: 'paint', how: 'top', strength: 1.1, tint: `float g = dot(tone, vec3(0.33)), n = fbm(p * 1.1);
+          float worn = smoothstep(0.050, 0.004, ph.g - ph.r) * 0.85, side = step(0.0165, p.y);
+          float wet = smoothstep(0.50, 0.62, fbm(p * 0.42 + 21.0));
+          ${lines}
+          float inside = step(abs(p.x), ${W.toFixed(3)}) * step(abs(p.z), ${L.toFixed(3)});
+          vec3 bare = vec3(0.115, 0.108, 0.108) * (0.4 + g * 0.45), blue = mix(vec3(0.034, 0.036, 0.046), vec3(0.014, 0.048, 0.165), inside) * (0.45 + g * 0.6) * (0.7 + n * 0.6);
+          c = mix(blue, bare, worn);
+          c = mix(c, vec3(0.78, 0.76, 0.70) * (0.55 + 0.4 * min(g, 1.2)), ln * (0.96 - worn * 0.30));
+          c = mix(vec3(0.05), c, side);
+          r = mix(clamp(r + 0.12, 0.45, 1.0), 0.34, wet * (1.0 - worn * 0.5)); c *= 1.0 - wet * 0.18 * (1.0 - ln);` },
+      }, this.q));
+      around.receiveShadow = slab.receiveShadow = true;
+      this.root.add(around, slab);
+    } else this.root.add(this.paintedFloor(lines));
+    // Meio-fio de pedras tortas em volta do piso
+    const stones: THREE.BufferGeometry[] = [], hw = W + 3.2, hl = L + 5;
+    const stone = (x: number, z: number, along: boolean) => stones.push(part(new THREE.BoxGeometry(along ? 0.3 : this.r(0.6, 0.85), this.r(0.14, 0.26), along ? this.r(0.6, 0.85) : 0.3, 2, 2, 2), [x + this.r(-0.06, 0.06), 0.03, z], [this.r(-0.08, 0.08), this.r(-0.12, 0.12), this.r(-0.08, 0.08)]));
+    for (let z = -hl + 0.4; z < hl; z += 0.88) { stone(-hw, z, true); stone(hw, z, true); }
+    for (let x = -hw; x < hw; x += 0.88) stone(x, -hl + 0.4, false);
+    this.root.add(merged(stones, this.stone(0x5d5a5c)));
+  }
+  private paintedFloor(lines: string) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(W * 2 + 6.4, L * 2 + 10).rotateX(-Math.PI / 2).translate(0, 0.004, 0.4), surface({
       color: 0x1d3a72, rough: 0.7,
       bump: 'fbm(p * 22.0) * 0.010 + smoothstep(0.03, 0.0, abs(fbm(p * 0.9 + 3.0) - 0.47)) * -0.02',
@@ -76,16 +114,11 @@ export class World {
         r = mix(r + g * 0.16, 0.50 + g * 0.14 - 0.20 * (1.0 - inside), wet); c *= 1.0 - wet * 0.22 * (1.0 - ln);`,
     }, this.q));
     m.receiveShadow = true;
-    this.root.add(m);
-    // Meio-fio de pedras tortas em volta do piso
-    const stones: THREE.BufferGeometry[] = [], hw = W + 3.2, hl = L + 5;
-    const stone = (x: number, z: number, along: boolean) => stones.push(part(new THREE.BoxGeometry(along ? 0.3 : this.r(0.6, 0.85), this.r(0.14, 0.26), along ? this.r(0.6, 0.85) : 0.3, 2, 2, 2), [x + this.r(-0.06, 0.06), 0.03, z], [this.r(-0.08, 0.08), this.r(-0.12, 0.12), this.r(-0.08, 0.08)]));
-    for (let z = -hl + 0.4; z < hl; z += 0.88) { stone(-hw, z, true); stone(hw, z, true); }
-    for (let x = -hw; x < hw; x += 0.88) stone(x, -hl + 0.4, false);
-    this.root.add(merged(stones, this.stone(0x5d5a5c)));
+    return m;
   }
   private stone(color: number) {
-    return surface({ color, rough: 0.92, bump: 'fbm(p * 8.0) * 0.05 + fbm(p * 40.0) * 0.006', tint: 'float a = fbm(p * 3.0), b = fbm(p * 14.0); c *= 0.45 + b; c = mix(c, vec3(0.055, 0.075, 0.030), smoothstep(0.50, 0.66, a) * 0.75);' }, this.q);
+    return surface({ color, rough: 0.92, bump: 'fbm(p * 8.0) * 0.05 + fbm(p * 40.0) * 0.006', tint: 'float a = fbm(p * 3.0), b = fbm(p * 14.0); c *= 0.45 + b; c = mix(c, vec3(0.055, 0.075, 0.030), smoothstep(0.50, 0.66, a) * 0.75);',
+      photo: { name: 'rock', how: 'tri', strength: 1.4, tint: 'c = c * 0.9 * (0.25 + 0.75 * tone) * (0.55 + fbm(p * 2.0) * 0.9);' } }, this.q);
   }
 
   private net() {
@@ -190,7 +223,8 @@ export class World {
       grow(new THREE.Vector3(x, y, z), new THREE.Vector3(this.r(-0.25, 0.25), 1, this.r(-0.15, 0.15)).normalize(), h * 0.42, r, near ? 3 : 2, !!near);
       for (let i = 0; i < 6; i++) { const a = i * 1.05 + this.r(-0.2, 0.2), c = Math.cos(a), s = Math.sin(a); wood.push(part(taper([[x + c * r * 0.3, y + r * 2.4, z + s * r * 0.3], [x + c * r * 1.6, y + r * 0.7, z + s * r * 1.6], [x + c * r * 4, y, z + s * r * 4]], r * 0.55, r * 0.12, 6, 6))); }
     }
-    this.root.add(merged(wood, surface({ color: 0x3c3129, rough: 0.95, bump: 'fbm(vec3(p.x * 16.0, p.y * 3.0, p.z * 16.0)) * 0.06', tint: 'c *= 0.45 + fbm(vec3(p.x * 14.0, p.y * 3.0, p.z * 14.0)) * 1.15;' }, this.q)));
+    this.root.add(merged(wood, surface({ color: 0x3c3129, rough: 0.95, bump: 'fbm(vec3(p.x * 16.0, p.y * 3.0, p.z * 16.0)) * 0.06', tint: 'c *= 0.45 + fbm(vec3(p.x * 14.0, p.y * 3.0, p.z * 14.0)) * 1.15;',
+      photo: { name: 'bark', how: 'tri', strength: 1.6, tint: 'c = ph * vec3(0.42, 0.36, 0.34) * (0.5 + fbm(p * 1.3) * 0.9);' } }, this.q)));
     const leaf = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 5), new THREE.MeshStandardMaterial({ color: 0x5a3216, emissive: 0x5a2408, emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 }), leaves.length);
     leaves.forEach((m, i) => leaf.setMatrixAt(i, m));
     leaf.frustumCulled = false;
@@ -225,13 +259,109 @@ export class World {
     this.root.add(merged(tombs, this.stone(0x77757a)));
   }
 
+  /** Duas estátuas guardam o fundo da quadra. */
+  private statues() {
+    const kit = photos();
+    if (!kit || this.q !== 'high') return;
+    const { map, relief } = kit.tex.statue;
+    const m = new THREE.MeshStandardMaterial({ color: 0x8f8f9c, map, normalMap: relief, roughness: 1 });
+    // O terceiro canal do relevo guarda a aspereza; a altura da normal é recalculada.
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = texture2D(normalMap, vNormalMapUv).b;')
+        .replace('#include <normal_fragment_maps>', 'vec2 rn = texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0; normal = normalize(tbn * vec3(rn, sqrt(max(1.0 - dot(rn, rn), 0.05))));');
+    };
+    const base: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) {
+      const o = new THREE.Mesh(kit.statue, m);
+      o.position.set(s * 6.35, 0.62, -15.4);
+      o.rotation.y = -s * 0.35;
+      o.scale.setScalar(0.95);
+      o.castShadow = o.receiveShadow = true;
+      this.root.add(o);
+      base.push(part(new THREE.BoxGeometry(1.15, 0.2, 1.15, 3, 1, 3), [s * 6.35, 0.1, -15.4]), part(new THREE.BoxGeometry(0.92, 0.44, 0.92, 3, 2, 3), [s * 6.35, 0.41, -15.4]));
+    }
+    this.root.add(merged(base, this.stone(0x77757a)));
+  }
+
+  /** Mata seca nos morros: um só desenho de árvore repetido, para o horizonte não ficar vazio. */
+  private forest() {
+    if (!photos() || this.q !== 'high') return;
+    const wood: THREE.BufferGeometry[] = [];
+    const branch = (from: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, depth: number) => {
+      const mid = from.clone().addScaledVector(dir, len * 0.5).add(new THREE.Vector3(this.r(-0.1, 0.1), 0, this.r(-0.1, 0.1)).multiplyScalar(len)), end = from.clone().addScaledVector(dir, len).add(new THREE.Vector3(0, len * 0.08, 0));
+      wood.push(part(taper([from.toArray(), mid.toArray(), end.toArray()], r, r * 0.45, 3, 4)));
+      if (depth) for (let i = 0; i < 4; i++) {
+        const a = i * 1.7 + this.r(0, 1), at = i < 2 ? end : mid;
+        branch(at, dir.clone().add(new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a)).multiplyScalar(this.r(0.5, 0.95))).normalize(), len * this.r(0.45, 0.7), r * 0.42, depth - 1);
+      }
+    };
+    branch(new THREE.Vector3(), new THREE.Vector3(0.05, 1, 0).normalize(), 3, 0.17, 2);
+    const one = merged(wood, new THREE.MeshStandardMaterial({ color: 0x1c1719, roughness: 1 }), false);
+    const n = 150, mesh = new THREE.InstancedMesh(one.geometry, one.material as THREE.Material, n), o = new THREE.Object3D();
+    for (let i = 0; i < n; i++) {
+      let x = 0, z = 0;
+      do { x = this.r(-85, 85); z = this.r(-88, -26); } while (Math.abs(x) < 17 && z > -46 || Math.sin(x * 0.11 + 2) + Math.cos(z * 0.13 + x * 0.05) < this.r(-0.7, 0.9) || (x > 12 && x < 32 && z < -40));
+      o.position.set(x, this.height(x, z) - 0.2, z);
+      o.rotation.set(this.r(-0.08, 0.08), this.r(0, 6.28), this.r(-0.1, 0.1));
+      o.scale.set(1, this.r(0.9, 1.3), 1).multiplyScalar(this.r(0.8, 1.5));
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    }
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+  }
+
+  /** Abóboras talhadas com vela dentro, junto à cerca. */
+  private pumpkins() {
+    if (!photos() || this.q !== 'high') return;
+    const skins: THREE.BufferGeometry[] = [], stems: THREE.BufferGeometry[] = [], fire: THREE.BufferGeometry[] = [];
+    const tri = (pts: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+    for (const [x, z, k, turn] of [[-6.7, 9.3, 0.42, 0.6], [-7, 8.3, 0.28, 0.8], [6.8, 7.2, 0.36, -0.6], [-6.8, -6.4, 0.38, 0.5], [6.9, -5.2, 0.42, -0.5], [6.5, -6.1, 0.27, -0.2], [-3.4, -16, 0.36, 0.1], [3.1, -16.1, 0.42, -0.1]] as const) {
+      const g = new THREE.SphereGeometry(k, 40, 20), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const f = 0.9 + 0.1 * Math.abs(Math.cos(Math.atan2(p.getX(i), p.getZ(i)) * 5)), y = p.getY(i); p.setXYZ(i, p.getX(i) * f, y * 0.8 * (1 - 0.14 * Math.max(0, y / k) ** 3), p.getZ(i) * f); }
+      g.computeVertexNormals();
+      const y = k * 0.76, put = (s: THREE.BufferGeometry) => fire.push(part(s, [x + Math.sin(turn) * k * 0.985, y, z + Math.cos(turn) * k * 0.985], [0, turn, 0], [k, k, k], 0xffa23a));
+      skins.push(part(g, [x, y, z], [0, turn, 0]));
+      stems.push(part(taper([[x, y + k * 0.6, z], [x + k * 0.05, y + k * 0.85, z], [x + k * 0.25, y + k * 1.02, z]], k * 0.12, k * 0.06, 6, 7)));
+      for (const s of [-1, 1]) put(tri([[s * 0.36, 0.12], [s * 0.1, 0.14], [s * 0.2, 0.36]]));
+      put(tri([[-0.42, -0.1], [-0.3, -0.17], [-0.24, -0.1], [-0.12, -0.2], [-0.04, -0.13], [0.06, -0.21], [0.14, -0.13], [0.26, -0.18], [0.42, -0.08], [0.24, -0.34], [0, -0.4], [-0.24, -0.34]]));
+    }
+    const flame = merged(fire, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), false);
+    (flame.material as THREE.MeshBasicMaterial).color.setScalar(3);
+    this.root.add(merged(skins, surface({ color: 0x9c3d0c, rough: 0.5, bump: 'fbm(p * 26.0) * 0.012', tint: 'c *= 0.5 + fbm(p * 9.0) * 1.0; c = mix(c, vec3(0.05, 0.04, 0.02), smoothstep(0.6, 0.72, fbm(p * 17.0)) * 0.6); r += fbm(p * 12.0) * 0.4 - 0.2;' }, this.q)),
+      merged(stems, surface({ color: 0x3a3a1c, rough: 0.9 }, this.q)), flame);
+  }
+
+  /** Folhas caídas nas beiradas, onde não atrapalham a bola. */
+  private litter() {
+    if (!photos() || this.q !== 'high') return;
+    const g = new THREE.PlaneGeometry(1, 1, 2, 4).rotateX(-Math.PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), w = Math.sqrt(Math.max(0, 1 - (z * 2) ** 2)) * (0.75 - z * 0.3);
+      p.setXYZ(i, x * w, Math.abs(x) * 0.35 + z * z * 0.7, z);
+    }
+    g.computeVertexNormals();
+    const n = 900, mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75 }), n), o = new THREE.Object3D(), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const edge = this.rand() ** 2 * 2.6, s = this.rand() < 0.5 ? -1 : 1;
+      if (this.rand() < 0.78) o.position.set(s * (W + 3.1 - edge), 0.012, this.r(-L - 4, L + 5)); else o.position.set(this.r(-W - 3, W + 3), 0.012, -L - 4.4 + edge);
+      o.rotation.set(this.r(-0.3, 0.3), this.r(0, 6.28), this.r(-0.3, 0.3));
+      o.scale.setScalar(this.r(0.07, 0.15));
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      mesh.setColorAt(i, c.setHSL(this.r(0.03, 0.09), this.r(0.45, 0.75), this.r(0.10, 0.26)));
+    }
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
+  }
+
   /** Casarões tortos no horizonte, com janelas acesas. */
   private village() {
-    const walls: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [];
+    const walls: THREE.BufferGeometry[] = [], roofs: THREE.BufferGeometry[] = photos() ? [] : walls, lit: THREE.BufferGeometry[] = [];
     const tower = (x: number, z: number, w: number, h: number, lean: number, roof: number) => {
       const y0 = this.height(x, z) - 0.6, up = (y: number, dx = 0): V3 => [x + dx - Math.sin(lean) * y, y0 + y, z];
       walls.push(part(new THREE.CylinderGeometry(w * 0.72, w * 0.6, h, 4), up(h / 2), [0, Math.PI / 4, lean]));
-      walls.push(part(new THREE.CylinderGeometry(0.02, w * 0.98, roof, 4, 3), up(h + roof / 2 - 0.1), [0, Math.PI / 4, lean * 1.5]));
+      roofs.push(part(new THREE.CylinderGeometry(0.02, w * 0.98, roof, 4, 3), up(h + roof / 2 - 0.1), [0, Math.PI / 4, lean * 1.5]));
       walls.push(part(new THREE.CylinderGeometry(w * 0.09, w * 0.12, roof * 0.6, 4), up(h + roof * 0.42, w * 0.42), [0, 0.7, lean]));
       for (let y = h * 0.35; y < h * 0.92; y += 1.5) for (const s of [-1, 1]) if (this.rand() > 0.4) {
         const [px, py] = up(y);
@@ -241,7 +371,9 @@ export class World {
     for (const h of [[-37, -52, 3, 5, 0.05, 5], [-31, -50, 2.2, 9, -0.05, 6.5], [-27.5, -53, 3.6, 5, 0.06, 5.5], [-20, -55, 1.8, 8, 0.05, 5.5], [-14.5, -56, 2.8, 3.6, -0.05, 4], [5, -58, 2.4, 3.2, 0.06, 4.4], [34, -54, 2.4, 7.5, 0.06, 6], [39, -52, 3.4, 5, -0.05, 5]] as [number, number, number, number, number, number][]) tower(...h);
     const windows = merged(lit, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), false);
     (windows.material as THREE.MeshBasicMaterial).color.setScalar(1.6);
-    this.root.add(merged(walls, surface({ color: 0x2a2530, rough: 0.95, tint: 'c *= 0.6 + fbm(p * 2.0) * 0.8;' }, 'low')), windows);
+    this.root.add(merged(walls, surface({ color: 0x2a2530, rough: 0.95, tint: 'c *= 0.6 + fbm(p * 2.0) * 0.8;',
+      photo: { name: 'wall', how: 'tri', size: 5, strength: 1.5, tint: 'c = ph * vec3(0.34, 0.32, 0.40) * (0.5 + fbm(p * 0.8));' } }, this.q)), windows);
+    if (roofs !== walls) this.root.add(merged(roofs, surface({ color: 0xffffff, photo: { name: 'roof', how: 'tri', size: 4, strength: 1.5, tint: 'c = ph * vec3(0.16, 0.14, 0.20) * (0.5 + fbm(p * 0.8));' } }, this.q)));
   }
 
   private lanterns() {

@@ -25,6 +25,9 @@ const len = (i: number) => Math.hypot(...[0, 1, 2].map((k) => SEG[i][0][k] - SEG
 const [UPPER, FORE, THIGH, SHIN] = [len(3), len(4), len(6), len(7)];
 
 const WEAVE = 'sin(p.x * 700.0) * sin(p.y * 700.0) * 0.00012 + fbm(p * 26.0) * 0.008';
+/** Tecidos fotografados; `tint` da peça continua valendo por cima do tom da trama. */
+type Photo = NonNullable<Parameters<typeof surface>[0]['photo']>;
+const fabric = (name: Photo['name'], tint: string, gain = 1, size?: number): Photo => ({ name, how: 'tri', size, strength: 2.2, bump: 'fbm(p * 24.0) * 0.010 + fbm(p * 9.0) * 0.012', tint: `c *= pow(max(dot(tone, vec3(0.3333)), 0.02), ${gain.toFixed(1)}); ${tint}` });
 const DIRT = 'float d = fbm(p * 9.0); c *= 0.62 + d * 0.75;';
 
 interface Look {
@@ -134,18 +137,18 @@ function headgear(kind: Kind, q: Quality): THREE.Mesh[] {
   const r = rng(77), R = (a: number, b: number) => a + r() * (b - a);
   const strands = (n: number, one: (i: number) => [V3[], number, number]) => Array.from({ length: n }, (_, i) => { const [p, a, b] = one(i); return part(taper(p, a, b, 5, 5)); });
   const hair = (color: number) => surface({ color, rough: 0.8, tint: 'c *= 0.55 + fbm(vec3(p.x * 90.0, p.y * 14.0, p.z * 90.0)) * 1.1;' }, q);
-  const felt = (color: number) => surface({ color, rough: 0.95, bump: 'fbm(p * 70.0) * 0.004 + fbm(p * 12.0) * 0.012', tint: 'c *= 0.6 + fbm(p * 10.0) * 0.85;' }, q);
-  const lathe = (pts: [number, number][]) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 36);
+  const felt = (color: number) => surface({ color, rough: 0.95, bump: 'fbm(p * 70.0) * 0.004 + fbm(p * 12.0) * 0.012', tint: 'c *= 0.6 + fbm(p * 10.0) * 0.85;', photo: fabric('wool', 'c *= 0.6 + fbm(p * 10.0) * 0.85;', 1.6, 0.26) }, q);
+  const lathe = (pts: [number, number][]) => new THREE.LatheGeometry(q === 'high' ? new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal').getPoints(pts.length * 5).map((v) => new THREE.Vector2(Math.max(0, v.x), v.y)) : pts.map(([x, y]) => new THREE.Vector2(x, y)), 48);
   switch (kind) {
     case 'hero': return [merged([
       part(new THREE.SphereGeometry(0.202, 24, 16, 0, 6.3, 0, 1.92), [0, 1.872, -0.03], [-0.55, 0, 0]),
-      ...strands(150, () => {
-        const a = R(0, 6.28), e = R(0.02, 1), f = Math.cos(a) > 0.3 ? 0.62 : 1.25;
+      ...strands(q === 'high' ? 420 : 150, () => {
+        const a = R(0, 6.28), e = q === 'high' ? R(0.02, 1.12) : R(0.02, 1), f = Math.cos(a) > 0.3 ? 0.62 : 1.25;
         const th = e * f * 1.35, d = new THREE.Vector3(Math.sin(th) * Math.sin(a), Math.cos(th), Math.sin(th) * Math.cos(a) - 0.1).normalize();
         const root = d.clone().multiplyScalar(0.17).add(new THREE.Vector3(0, 1.875, -0.025)), L = R(0.09, 0.19);
         const bend = new THREE.Vector3(R(-0.6, 0.6), R(-0.5, 0.5), R(-0.6, 0.6));
         const p1 = root.clone().addScaledVector(d, L * 0.5).addScaledVector(bend, L * 0.18), p2 = root.clone().addScaledVector(d, L * 0.8).addScaledVector(bend, L * 0.75);
-        return [[root.toArray(), p1.toArray(), p2.toArray()], R(0.014, 0.024), 0.001];
+        return [[root.toArray(), p1.toArray(), p2.toArray()], q === 'high' ? R(0.008, 0.017) : R(0.014, 0.024), 0.001];
       }),
     ], hair(0x2a1a14))];
     case 'scarecrow': return [
@@ -232,17 +235,17 @@ export class Figure {
       bones[b].add(g);
     };
 
-    const skin = surface({ ...look.skin, rough: kind === 'scarecrow' ? 0.95 : 0.58 }, q);
+    const skin = surface({ ...look.skin, rough: kind === 'scarecrow' ? 0.95 : 0.52, skin: kind !== 'scarecrow', photo: kind === 'scarecrow' ? fabric('burlap', look.skin.tint, 1.2, 0.3) : undefined }, q);
     add('head', () => headBlobs(kind), 0.0115, [HEAD, CHEST], skin);
     add('hands', () => both(HAND), 0.0085, [-1, 1].flatMap((s) => [bone(s, 1), bone(s, 2)]), skin);
     // Pregas: mais fundas perto da barra e nas dobras dos cotovelos.
-    add('cloth', () => clothBlobs(kind), 0.0165, [PELVIS, CHEST, ...ARMS, ...(kind === 'hero' ? [] : [bone(-1, 3), bone(1, 3)])], surface({ ...look.cloth, rough: 0.92 }, q), (x, y, z) => {
+    add('cloth', () => clothBlobs(kind), 0.0165, [PELVIS, CHEST, ...ARMS, ...(kind === 'hero' ? [] : [bone(-1, 3), bone(1, 3)])], surface({ ...look.cloth, rough: 0.92, sheen: kind === 'count' ? 0.12 : 0.2, photo: kind === 'hero' ? fabric('knit', look.cloth.tint, 2.5, 0.34) : kind === 'scarecrow' ? fabric('burlap', look.cloth.tint, 0.8, 0.22) : fabric('wool', look.cloth.tint, 1.6, 0.3) }, q), (x, y, z) => {
       const low = Math.max(0, 1.15 - y);
       return Math.sin(Math.atan2(x, z) * 9 + y * 5) * low * 0.028 + Math.sin(y * 62 + x * 22) * 0.0022;
     });
     add('legs', () => [{ a: [0, 0.985, 0], r: 0.088, s: [1.25, 1, 0.95], k: 0.06 } as Blob, ...both((s) => [
       { a: [s * 0.075, 1, 0], b: [s * 0.1, 0.54, 0.015], r: 0.072, r2: 0.045 }, { a: [s * 0.1, 0.54, 0.015], b: [s * 0.1, 0.12, 0], r: 0.045, r2: 0.04 }])], 0.0165, [PELVIS, ...LEGS],
-      surface({ color: look.trousers, rough: 0.95, bump: WEAVE, tint: DIRT }, q), (x, y) => Math.sin(y * 70 + x * 30) * 0.003);
+      surface({ color: look.trousers, rough: 0.95, bump: WEAVE, tint: DIRT, photo: fabric('wool', DIRT, 1.2, 0.18) }, q), (x, y) => Math.sin(y * 70 + x * 30) * 0.003);
     add('shoes', () => both((s) => [
       { a: [s * 0.1, 0.13, -0.005], b: [s * 0.1, 0.07, 0], r: 0.047, r2: 0.05 }, { a: [s * 0.1, 0.05, -0.03], b: [s * 0.105, 0.042, 0.16], r: 0.045, r2: kind === 'count' ? 0.022 : 0.052, k: 0.04 }]), 0.0125, [bone(-1, 4), bone(-1, 5), bone(1, 4), bone(1, 5)],
       surface({ color: look.shoe, rough: 0.42, bump: 'fbm(p * 45.0) * 0.004', tint: 'c *= 0.6 + fbm(p * 22.0) * 0.8; r += fbm(p * 15.0) * 0.4 - 0.2;' }, q));
@@ -251,19 +254,40 @@ export class Figure {
     // Olhos: globo úmido com íris, e pálpebra que pesa e pisca.
     const { eye } = look;
     this.lidRest = eye.lid;
-    const map = canvasTexture(256, 128, (c) => {
+    const fine = q === 'high' ? 4 : 1, er = rng(5);
+    const map = canvasTexture(256 * fine, 128 * fine, (c) => {
+      c.scale(fine, fine);
       c.fillStyle = eye.white;
       c.fillRect(0, 0, 256, 128);
       const g = c.createRadialGradient(64, 64, 8, 64, 64, 60);
-      g.addColorStop(0.5, 'rgba(120,40,30,0)');
-      g.addColorStop(1, 'rgba(120,40,30,.5)');
+      g.addColorStop(0.4, 'rgba(120,40,30,0)');
+      g.addColorStop(1, 'rgba(120,40,30,.55)');
       c.fillStyle = g;
       c.fillRect(0, 0, 256, 128);
-      for (const [r, f] of [[16, '#120b0a'], [14.5, eye.iris], [6.5, '#050304']] as const) { c.fillStyle = f; c.beginPath(); c.arc(64, 64, r, 0, 7); c.fill(); }
-      c.strokeStyle = 'rgba(255,240,200,.3)';
-      for (let i = 0; i < 26; i++) { const a = i * 0.2417; c.beginPath(); c.moveTo(64 + Math.cos(a) * 7, 64 + Math.sin(a) * 7); c.lineTo(64 + Math.cos(a) * 13, 64 + Math.sin(a) * 13); c.stroke(); }
+      // Veias finas que vêm do canto e param antes da íris
+      c.lineWidth = 0.35;
+      for (let i = 0; i < 34; i++) {
+        let a = er() * 6.283, r = 58;
+        c.strokeStyle = `rgba(150,30,25,${0.15 + er() * 0.3})`;
+        c.beginPath(); c.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+        for (const end = 24 + er() * 20; r > end; r -= 3) { a += (er() - 0.5) * 0.12; c.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); }
+        c.stroke();
+      }
+      const disc = (r: number, f: string | CanvasGradient) => { c.fillStyle = f; c.beginPath(); c.arc(64, 64, r, 0, 7); c.fill(); };
+      const ring = c.createRadialGradient(64, 64, 13, 64, 64, 17.5);
+      ring.addColorStop(0, '#120b0a'); ring.addColorStop(0.5, 'rgba(18,11,10,.85)'); ring.addColorStop(1, 'rgba(18,11,10,0)');
+      disc(17.5, ring);
+      disc(14.2, eye.iris);
+      for (let i = 0; i < 150; i++) {
+        const a = er() * 6.283, light = er() > 0.45, r0 = 6 + er() * 2, r1 = 9 + er() * 5;
+        c.strokeStyle = light ? `rgba(255,240,200,${er() * 0.4})` : `rgba(10,5,5,${er() * 0.45})`;
+        c.lineWidth = 0.3 + er() * 0.35;
+        c.beginPath(); c.moveTo(64 + Math.cos(a) * r0, 64 + Math.sin(a) * r0); c.lineTo(64 + Math.cos(a + 0.05) * r1, 64 + Math.sin(a + 0.05) * r1); c.stroke();
+      }
+      disc(6.5, '#050304');
     });
-    const wet = new THREE.MeshStandardMaterial({ map, roughness: 0.08, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.16 });
+    const glossy = { map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.15 };
+    const wet = q === 'high' ? new THREE.MeshPhysicalMaterial({ ...glossy, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial({ ...glossy, roughness: 0.08 });
     const lidSkin = surface({ color: new THREE.Color(look.skin.color).multiplyScalar(0.42).getHex(), rough: 0.7 }, q);
     for (const s of [-1, 1]) {
       const size = kind === 'digger' && s > 0 ? eye.r * 0.82 : eye.r;
@@ -283,21 +307,22 @@ export class Figure {
     const frame = merged([
       part(new THREE.TorusGeometry(0.16, 0.0135, 8, 40), [0.46, 0, 0], [0, 0, 0], [1.13, 0.95, 1]),
       part(taper([[0.12, 0, 0], [0.2, 0, 0], [0.31, 0.075, 0]], 0.012, 0.01, 8, 6)), part(taper([[0.12, 0, 0], [0.2, 0, 0], [0.31, -0.075, 0]], 0.012, 0.01, 8, 6)),
-    ], surface({ color: look.racket, rough: 0.35, tint: 'c *= 0.6 + fbm(vec3(p.x * 8.0, p.y * 60.0, p.z * 60.0)) * 0.85;' }, q));
+    ], surface({ color: look.racket, rough: 0.35, tint: 'c *= 0.6 + fbm(vec3(p.x * 8.0, p.y * 60.0, p.z * 60.0)) * 0.85;', photo: { name: 'wood', how: 'tri', size: 0.5, strength: 0.4, tint: 'c *= 0.35 + tone.g * 0.75; r = 0.32;' } }, q));
     const grip = merged([part(new THREE.CylinderGeometry(0.0155, 0.018, 0.23, 10), [0.03, 0, 0], [0, 0, Math.PI / 2])], surface({ color: 0x24140d, rough: 0.8, bump: 'sin(p.x * 260.0 + p.y * 60.0) * 0.0015' }, q));
     const net = merged(strings, new THREE.MeshStandardMaterial({ color: 0xe6dcc0, roughness: 0.4 }), false);
     this.racket.add(frame, grip, net);
     root.add(this.racket);
 
     if (kind === 'hero') {
-      const wool = surface({ color: 0xa8401c, rough: 0.95, double: true, bump: 'sin(p.x * 300.0) * 0.002 + sin(p.y * 240.0) * 0.0014', tint: 'c *= 0.6 + fbm(p * 16.0) * 0.8;' }, q);
+      const scarf = { color: 0xa8401c, rough: 0.95, sheen: 0.2, photo: fabric('knit', 'c *= 0.5 + fbm(p * 16.0) * 0.8;', 2.5, 0.3) };
+      const wool = surface({ ...scarf, double: true, bump: 'sin(p.x * 300.0) * 0.002 + sin(p.y * 240.0) * 0.0014', tint: 'c *= 0.6 + fbm(p * 16.0) * 0.8;' }, q);
       rigid(merged([0, 1].map((i) => part(new THREE.TorusGeometry(0.083 + i * 0.012, 0.036, 9, 26), [0, 1.535 + i * 0.045, -0.004], [Math.PI / 2 + 0.16 - i * 0.3, 0, 0])), wool), CHEST);
-      for (const [x, L] of [[-0.05, 0.62], [0.045, 0.48]]) this.cloths.push(new Cloth(4, 10, (u, v) => [x + (u - 0.5) * 0.1, 1.56 - v * L, -0.115 - v * 0.05], wool, 0.125));
+      for (const [x, L] of [[-0.05, 0.62], [0.045, 0.48]]) this.cloths.push(new Cloth(4, 10, (u, v) => [x + (u - 0.5) * 0.1, 1.56 - v * L, -0.115 - v * 0.05], surface({ ...scarf, double: true, cloth: true }, q), 0.125));
     }
     if (kind === 'count') this.cloths.push(new Cloth(15, 14, (u, v) => {
       const a = Math.PI * (0.62 + u * 0.76), r = 0.15 + v * 0.3;
       return [Math.sin(a) * r * 1.2, 1.5 - v * 1.32, Math.cos(a) * r];
-    }, surface({ color: 0x4a0d1a, rough: 0.75, double: true, bump: 'fbm(p * 40.0) * 0.003', tint: 'c *= gl_FrontFacing ? 1.0 : 0.35; c *= 0.7 + fbm(p * 7.0) * 0.6;' }, q), 0.17));
+    }, surface({ color: 0x4a0d1a, rough: 0.75, double: true, cloth: true, sheen: 0.3, photo: fabric('wool', 'c *= gl_FrontFacing ? 1.0 : 0.35; c *= 0.7 + fbm(p * 7.0) * 0.6;', 0.9, 0.2), bump: 'fbm(p * 40.0) * 0.003', tint: 'c *= gl_FrontFacing ? 1.0 : 0.35; c *= 0.7 + fbm(p * 7.0) * 0.6;' }, q), 0.17));
     this.cloths.forEach((c) => root.add(c.mesh));
 
     const blob = canvasTexture(64, 64, (c) => {

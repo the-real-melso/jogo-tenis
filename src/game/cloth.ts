@@ -29,6 +29,10 @@ export class Cloth {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    // Onde cada ponto fica no tecido esticado, para a estampa não escorregar quando ele se mexe.
+    const flat = new Float32Array(n * 3), wide = Math.hypot(this.pos[nx * 3 * (ny - 1)] - this.pos[n * 3 - 3], this.pos[nx * 3 * (ny - 1) + 2] - this.pos[n * 3 - 1]) || 0.1;
+    for (let i = 0; i < n; i++) flat.set([((i % nx) / (nx - 1)) * wide, this.pos[i * 3 + 1], 0], i * 3);
+    g.setAttribute('rest', new THREE.BufferAttribute(flat, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
     this.mesh = new THREE.Mesh(g, material);

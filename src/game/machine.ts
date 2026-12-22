@@ -14,7 +14,7 @@ export class Machine {
 
   constructor(q: Quality) {
     const iron = surface({ color: 0x242022, rough: 0.5, metal: 0.7, bump: 'fbm(p * 24.0) * 0.008', tint: 'float a = fbm(p * 8.0); c = mix(c, vec3(0.17, 0.065, 0.028), smoothstep(0.46, 0.66, a)); r += smoothstep(0.46, 0.66, a) * 0.4;' }, q);
-    const wood = surface({ color: 0x4a2f1c, rough: 0.9, bump: 'fbm(vec3(p.x * 40.0, p.y * 8.0, p.z * 8.0)) * 0.01', tint: 'c *= 0.5 + fbm(p * 12.0);' }, q);
+    const wood = surface({ color: 0x4a2f1c, rough: 0.9, bump: 'fbm(vec3(p.x * 40.0, p.y * 8.0, p.z * 8.0)) * 0.01', tint: 'c *= 0.5 + fbm(p * 12.0);', photo: { name: 'wood', how: 'tri', size: 0.8, tint: 'c = ph * vec3(0.6, 0.5, 0.42) * (0.5 + fbm(p * 5.0));' } }, q);
     const skin = surface({ color: 0xb4541a, rough: 0.62, bump: 'fbm(p * 22.0) * 0.012', tint: 'c *= 0.55 + fbm(p * 7.0) * 0.9; c = mix(c, vec3(0.05, 0.04, 0.02), smoothstep(0.62, 0.75, fbm(p * 16.0)) * 0.7);' }, q);
     const pumpkin = new THREE.SphereGeometry(0.62, 60, 28), p = pumpkin.attributes.position;
     for (let i = 0; i < p.count; i++) {

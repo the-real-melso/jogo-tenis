@@ -7,6 +7,7 @@ import { Machine } from './machine';
 import type { Kind, Match } from './match';
 import type { FoeId } from './rivals';
 import type { Target } from './training';
+import { releasePhotos } from './photos';
 import { Post } from './post';
 import { makeSky } from './sky';
 import { Sparks, World } from './world';
@@ -15,6 +16,8 @@ import { Sparks, World } from './world';
 const BALL_SIZE = 0.16;
 const TRAIL = 14;
 const FOV = 44;
+/** O que este aparelho aguentou na última partida: a próxima já começa daí, sem engasgar de novo. */
+const learned = { quality: 0, plain: false };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -36,7 +39,7 @@ export class View {
   private flash = 0;
   private camX = 0;
   /** Resolução do desenho; cai sozinha se o aparelho não der conta. */
-  private quality = Math.min(devicePixelRatio, 1.75);
+  private quality = learned.quality || Math.min(devicePixelRatio, 1.75);
   private slow = 0;
   private effects = false;
 
@@ -45,14 +48,14 @@ export class View {
     const { renderer: r, scene, moon } = this;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.3;
-    this.sky = makeSky(r);
+    this.sky = makeSky(r, q === 'high');
     scene.environment = this.sky.env;
     scene.environmentIntensity = 1.9;
     scene.fog = new THREE.FogExp2(0x141325, 0.0125);
     this.world = new World(q);
     // A luz vem do lado da lua, só que mais alta que ela, para as sombras caberem na quadra.
     moon.position.set(11, 14, -26);
-    const front = new THREE.DirectionalLight(0x93a9ff, 0.95);
+    const front = new THREE.DirectionalLight(q === 'high' ? 0xa9b4e6 : 0x93a9ff, q === 'high' ? 1.05 : 0.95);
     front.position.set(-9, 12, 20);
     scene.add(this.sky.dome, moon, front);
     if (q === 'high') {
@@ -63,8 +66,9 @@ export class View {
       moon.shadow.normalBias = 0.035;
       moon.shadow.radius = 3;
       Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -15, near: 5, far: 62 });
-      this.post = new Post();
       this.effects = true;
+      if (learned.plain) moon.castShadow = false;
+      else this.post = new Post();
     }
 
     const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, fog: false });
@@ -152,7 +156,8 @@ export class View {
       this.post.dispose();
       this.post = null;
       this.moon.castShadow = false;
-    } else this.quality = Math.max(0.75, this.quality * 0.8);
+      learned.plain = true;
+    } else this.quality = learned.quality = Math.max(0.75, this.quality * 0.8);
   }
 
   private resize() {
@@ -175,6 +180,7 @@ export class View {
     disposeScene(this.scene);
     this.post?.dispose();
     this.sky.dispose();
+    releasePhotos();
     this.renderer.dispose();
   }
 }

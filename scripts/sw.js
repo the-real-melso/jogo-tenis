@@ -1,8 +1,9 @@
 // Modelo do service worker: scripts/build-sw.mjs preenche as listas depois do build.
-const BASE = '__BASE__', CAMERA = '__CAMERA__';
-const FILES = __FILES__, CAMERA_FILES = __CAMERA_FILES__;
+const BASE = '__BASE__', CAMERA = '__CAMERA__', PHOTOS = '__PHOTOS__';
+const FILES = __FILES__, CAMERA_FILES = __CAMERA_FILES__, PHOTO_FILES = __PHOTO_FILES__;
 const at = (path) => new URL(path, self.registration.scope).href;
-const cameraUrls = new Set(CAMERA_FILES.map(at));
+// Guardados só quando usados pela primeira vez: câmera e materiais fotografados.
+const later = new Map([...CAMERA_FILES.map((f) => [at(f), CAMERA]), ...PHOTO_FILES.map((f) => [at(f), PHOTOS])]);
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   // 'reload' pula o cache do navegador, que poderia misturar versões.
@@ -10,7 +11,7 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('tenis-') && k !== BASE && k !== CAMERA) await caches.delete(k);
+  for (const k of await caches.keys()) if (k.startsWith('tenis-') && ![BASE, CAMERA, PHOTOS].includes(k)) await caches.delete(k);
   await self.clients.claim();
 })()));
 
@@ -32,9 +33,9 @@ async function file(e) {
   const hit = await caches.match(url);
   if (hit) return hit;
   const r = await fetch(e.request);
-  if (r.status === 200 && cameraUrls.has(url)) {
+  if (r.status === 200 && later.has(url)) {
     const copy = r.clone();
-    e.waitUntil(caches.open(CAMERA).then((c) => c.put(url, copy)).catch(() => {})); // sem espaço: segue só com a rede
+    e.waitUntil(caches.open(later.get(url)).then((c) => c.put(url, copy)).catch(() => {})); // sem espaço: segue só com a rede
   }
   return r;
 }
