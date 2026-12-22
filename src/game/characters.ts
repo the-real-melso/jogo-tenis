@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Stroke } from '../swing';
 import { canvasTexture, merged, part, surface, taper, type Quality, type V3 } from './art';
 import { Cloth } from './cloth';
+import { Feet } from './feet';
 import type { Runner } from './match';
 import type { RivalId } from './rivals';
 import { rng } from './rng';
@@ -201,7 +202,9 @@ export class Figure {
   private overhead = false;
   private side: number;
   private sideNow: number;
-  private stride = 0;
+  private feet = new Feet();
+  /** Qual perna está à frente, de -1 a 1: braços e tronco acompanham. */
+  private gait = 0;
   private back = 0;
   private raise = 0;
   private lift = 0;
@@ -370,7 +373,6 @@ export class Figure {
     const { rs, facing, scale } = this;
     const ease = (from: number, to: number, rate: number) => from + (to - from) * Math.min(1, dt * rate);
     const speed = Math.hypot(r.vx, r.vz), run = Math.min(1, speed / 3.2);
-    this.stride += (speed / scale) * dt * 2.7;
     if (this.swingT === 0) this.hitY = Math.max(0.45, Math.min(1.65, o.ballY / scale));
     this.swingT = Math.min(1, this.swingT + dt / 0.62);
     const active = this.swingT < 1;
@@ -386,7 +388,7 @@ export class Figure {
     const go = 1 - (1 - Math.min(1, T / 0.5)) ** 3, home = active ? THREE.MathUtils.smoothstep(T, 0.55, 1) : 1;
     const breathe = Math.sin(this.t * 2.1) * 0.006;
     const hop = this.lift * Math.abs(Math.sin(this.t * 6.5)) * 0.24;
-    const stepUp = Math.abs(Math.cos(this.stride)) * 0.045 * run;
+    const stepUp = Math.max(this.feet.feet[0].up, this.feet.feet[1].up) * 0.25 / scale;
 
     // Afasta o boneco da bola o bastante para ela bater na raquete, e não no braço.
     const away = (1.06 * scale - 0.75) * Math.max(this.back, active && !this.overhead ? 1 - home : 0);
@@ -395,11 +397,18 @@ export class Figure {
     this.last.set(x, 0, r.z);
     this.root.position.set(x, 0, r.z);
 
+    const wide = 0.1 + this.back * 0.08 + this.slump * 0.02 + this.lift * 0.03;
+    const local = (s: number) => ({ x: s * wide, z: (s === rs ? -0.05 : 0.05) * (this.back + 0.4) });
+    const rest = [-1, 1].map((s) => { const f = local(s); return { x: x + f.x * facing * scale, z: r.z + f.z * facing * scale }; });
+    this.feet.update(dt, [rest[0], rest[1]], r.vx, r.vz);
+    const planted = this.feet.feet.map((f) => V([((f.x - x) * facing) / scale, 0.09 + f.up / scale, ((f.z - r.z) * facing) / scale]));
+    this.gait = ease(this.gait, Math.max(-1, Math.min(1, (planted[0].z - planted[1].z) * 2.2)), 14);
+
     const swingYaw = active && !this.overhead ? THREE.MathUtils.lerp(0.25, -0.75, go) * (1 - home) : 0;
     const yaw = S * (this.back * (0.55 + (1 - fore) * 0.25) + swingYaw) + (active && this.overhead ? -rs * 0.6 * go * (1 - home) : rs * 0.5 * this.raise);
     const pitch = 0.12 + run * 0.12 + this.back * 0.12 + this.slump * 0.42 - this.lift * 0.22 - this.raise * 0.28 + (active && this.overhead ? 0.5 * go * (1 - home) : 0);
     const hips = Q().setFromEuler(new THREE.Euler(this.vel.z * 0.03, yaw * 0.45, -this.vel.x * 0.035));
-    const chest = Q().setFromEuler(new THREE.Euler(pitch, yaw, -this.vel.x * 0.055 + Math.sin(this.stride) * 0.04 * run, 'YXZ'));
+    const chest = Q().setFromEuler(new THREE.Euler(pitch, yaw, -this.vel.x * 0.055 + this.gait * 0.04 * run, 'YXZ'));
     const pelvis = V([0, 0.965 - this.back * 0.07 - this.slump * 0.05 - run * 0.03 + hop + stepUp, -0.02]);
     const at = (p: V3, q: THREE.Quaternion, origin: THREE.Vector3, o: V3) => V(p).sub(V(o)).applyQuaternion(q).add(origin);
     const waist = at([0, 1.12, 0], hips, pelvis, SEG[PELVIS][0]);
@@ -420,13 +429,14 @@ export class Figure {
       e.lid.rotation.x = -0.75 + (blink ? 1.75 : this.lidRest * 0.85 + this.slump * 0.4 - this.lift * 0.2);
     }
 
-    // Pernas: o pé de apoio fica parado no chão enquanto o corpo passa.
+    // Pernas: o pé de apoio fica preso no chão enquanto o corpo passa.
     for (const s of [-1, 1]) {
-      const a = this.stride + (s > 0 ? Math.PI : 0), k = 0.37 * run / Math.max(0.6, this.vel.length());
-      const spread = 0.1 + this.back * 0.08 + this.slump * 0.02 + this.lift * 0.03;
-      const lifted = Math.max(0, Math.cos(a)) * 0.17 * run;
-      const ankle = V([s * spread + this.vel.x * k * Math.sin(a), 0.09 + lifted + hop, this.vel.z * k * Math.sin(a) + (s === this.rs ? -0.05 : 0.05) * (this.back + 0.4)]);
-      const hip = at(SEG[bone(s, 3)][0], hips, pelvis, SEG[PELVIS][0]);
+      const ankle = planted[s < 0 ? 0 : 1], hip = at(SEG[bone(s, 3)][0], hips, pelvis, SEG[PELVIS][0]);
+      // Perna esticada demais: o calcanhar sobe, em vez de o pé ser arrastado.
+      const leg = THIGH + SHIN - 0.005, wide = Math.min(leg, Math.hypot(ankle.x - hip.x, ankle.z - hip.z));
+      ankle.y = Math.max(ankle.y, hip.y - hop - Math.sqrt(leg * leg - wide * wide));
+      const lifted = Math.min(0.25, ankle.y - 0.09);
+      ankle.y += hop;
       const end = this.reach(bone(s, 3), hip, ankle, THIGH, SHIN, V([s * 0.25, 0, 1]), hips);
       const toe = V([s * 0.05 + this.vel.x * 0.012, -0.05 - lifted * 0.6 - hop * 0.3, 0.17]);
       this.aim(bone(s, 5), end, end.clone().add(toe), Q());
@@ -436,7 +446,7 @@ export class Figure {
     const y = this.hitY;
     const pose = (hand: V3, dir: V3, normal: V3) => ({ hand: V(hand), dir: V(dir).normalize(), normal: V(normal) });
     const mix = (a: ReturnType<typeof pose>, b: ReturnType<typeof pose>, k: number) => ({ hand: a.hand.clone().lerp(b.hand, k), dir: a.dir.clone().lerp(b.dir, k).normalize(), normal: a.normal.clone().lerp(b.normal, k) });
-    const sway = Math.sin(this.stride) * 0.05 * run;
+    const sway = this.gait * 0.05 * run;
     let p = pose([rs * 0.17, 1.12 + breathe * 2, 0.4 + sway], [-rs * 0.35, 0.75, 0.35], [rs * 0.4, 0, 1]);
     p = mix(p, pose([S * 0.55, 1.18, -0.12 + (1 - fore) * 0.12], [S * 0.55, 0.65, -0.55], [S * 0.6, 0, 1]), this.back);
     p = mix(p, pose([rs * 0.36, 1.72, -0.2], [rs * 0.15, -0.5, -0.6], [0, 0, 1]), this.raise);

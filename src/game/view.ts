@@ -4,8 +4,10 @@ import type { Stroke } from '../swing';
 import { BALL_GREEN, disposeScene, glow, type Quality } from './art';
 import { Figure } from './characters';
 import { Machine } from './machine';
-import type { Kind, Match } from './match';
+import type { Kind } from './match';
+import type { Scene } from './replay';
 import type { FoeId } from './rivals';
+import type { Vec } from './physics';
 import type { Target } from './training';
 import { releasePhotos } from './photos';
 import { Post } from './post';
@@ -17,7 +19,7 @@ const BALL_SIZE = 0.16;
 const TRAIL = 14;
 const FOV = 44;
 /** O que este aparelho aguentou na última partida: a próxima já começa daí, sem engasgar de novo. */
-const learned = { quality: 0, plain: false };
+const learned = { quality: 0, plain: false, capped: false };
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -38,9 +40,12 @@ export class View {
   private shake = 0;
   private flash = 0;
   private camX = 0;
+  private fov = FOV;
   /** Resolução do desenho; cai sozinha se o aparelho não der conta. */
   private quality = learned.quality || Math.min(devicePixelRatio, 1.75);
   private slow = 0;
+  private steady = 0; // s seguidos travado em 30 quadros/s
+  private before = 0; // resolução antes da primeira queda, se ela foi por isso
   private effects = false;
 
   constructor(canvas: HTMLCanvasElement, hand: Hand, foe: FoeId, q: Quality) {
@@ -110,10 +115,11 @@ export class View {
   /** Para o relatório: resolução em uso e se os efeitos caíram. */
   get state() { return ` (${this.quality.toFixed(2)}x${this.moon.castShadow || !this.effects ? '' : ', sem efeitos'})`; }
 
-  render(m: Match, dt: number) {
-    this.adapt(dt);
+  /** `shot` = câmera do replay; sem ela, a câmera do jogo. */
+  render(m: Scene, dt: number, shot?: { from: Vec; to: Vec; fov: number }) {
+    if (!shot) this.adapt(dt);
     this.resize();
-    const { p } = m.ball;
+    const { p } = m.ball, size = shot ? 0.6 : 1; // de perto, a bola do jogo pareceria um balão
     if (m.phase === 'serve') this.mood(null);
     if (m.side) this.me.prepare(m.stance);
     const coming = (who: 'me' | 'cpu') => m.phase === 'rally' && m.receiver === who && Math.sign(p.z) === (who === 'me' ? 1 : -1);
@@ -127,12 +133,12 @@ export class View {
     if (this.ball.position.distanceTo(p as THREE.Vector3) > 3) this.trail.forEach((t) => t.position.copy(p as THREE.Vector3));
     for (let i = TRAIL - 1; i > 0; i--) this.trail[i].position.lerp(this.trail[i - 1].position, Math.min(1, dt * 60));
     this.trail[0].position.copy(this.ball.position);
-    this.trail.forEach((t, i) => t.scale.setScalar(0.85 * (1 - i / TRAIL)));
+    this.trail.forEach((t, i) => t.scale.setScalar(size * 0.85 * (1 - i / TRAIL)));
     this.ball.position.set(p.x, Math.max(p.y, BALL_SIZE), p.z);
     this.halo.position.copy(this.ball.position);
     this.flash = Math.max(0, this.flash - dt * 5);
     // Do outro lado da quadra a bola cresce um pouco, para não sumir na tela pequena.
-    this.ball.scale.setScalar(1 + this.flash * 0.7 + Math.max(0, -p.z) * 0.03);
+    this.ball.scale.setScalar(size * (1 + this.flash * 0.7 + Math.max(0, -p.z) * 0.03));
     this.shadow.position.set(p.x, 0.03, p.z);
     this.shadow.scale.setScalar(1 + p.y * 0.25);
 
@@ -141,6 +147,13 @@ export class View {
     this.camX += (m.me.x * 0.35 - this.camX) * Math.min(1, dt * 5);
     this.camera.position.set(this.camX + jolt(), 5.2 + jolt(), 23.4);
     this.camera.lookAt(this.camX * 0.55, 0.95, 2);
+    if (shot) {
+      this.camera.position.set(shot.from.x + jolt(), shot.from.y + jolt(), shot.from.z);
+      this.camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
+    }
+    // Em pé, o replay abre o mesmo tanto que a câmera do jogo.
+    const fov = shot ? Math.min(80, (shot.fov * this.fov) / FOV) : this.fov;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (this.post) this.post.render(this.renderer, this.scene, this.camera, dt);
     else this.renderer.render(this.scene, this.camera);
   }
@@ -148,9 +161,16 @@ export class View {
   /** Uns 2 s seguidos abaixo de ~36 quadros/s reduzem a resolução um degrau. */
   private adapt(dt: number) {
     if (!dt) return;
+    const at30 = dt > 0.031 && dt < 0.036;
+    this.steady = at30 ? this.steady + dt : 0;
+    if (learned.capped && at30) return;
     this.slow = Math.max(0, this.slow + (dt > 0.028 ? dt : -dt * 2));
     if (this.slow < 2) return;
     this.slow = 0;
+    // O modo de pouca energia do iPhone prende o jogo em 30: se baixar a resolução não muda nada, devolve a qualidade.
+    if (this.steady > 1.5 && !this.before) this.before = this.quality;
+    else if (this.steady > 1.5 && this.before > 0) { learned.capped = true; this.quality = learned.quality = this.before; return; }
+    else this.before = -1;
     if (this.post && this.quality <= 1) {
       // Primeiro a resolução, depois as sombras e o tratamento de filme.
       this.post.dispose();
@@ -172,7 +192,7 @@ export class View {
     this.post?.resize(px.x, px.y);
     this.camera.aspect = w / h;
     // Em pé, abre o ângulo para a quadra caber na largura.
-    this.camera.fov = w / h > 1.3 ? FOV : Math.min(80, FOV * (1.3 / (w / h)));
+    this.fov = this.camera.fov = w / h > 1.3 ? FOV : Math.min(80, FOV * (1.3 / (w / h)));
     this.camera.updateProjectionMatrix();
   }
 

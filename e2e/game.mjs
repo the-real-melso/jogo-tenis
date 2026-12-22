@@ -55,6 +55,7 @@ async function keyboard() {
     let plan = null, at = 0;
     for (let i = 0; i < 120 * 1200 && m.phase !== 'over'; i++) {
       m.step(1 / 120);
+      recorder.frame(m);
       if (m.canServe) m.swing('forehand', 0.5, 0);
       if (m.phase !== 'rally' || m.receiver !== 'me' || !m.contact) continue;
       if (plan !== m.contact) { plan = m.contact; at = m.contact.time + Math.sin(i) * 0.17; }
@@ -65,10 +66,22 @@ async function keyboard() {
   check('partida termina com vencedor', /venceu/.test(await page.textContent('#overTitle')), await page.textContent('#overScore'));
   console.log(await page.textContent('#overReport'));
   await page.screenshot({ path: `${shots}/g-fim.png` });
+  check('fim de jogo oferece o melhor ponto', await page.isVisible('#replay'));
+  await page.click('#replay');
+  check('replay esconde o placar', await page.isHidden('#score') && await page.isVisible('#replaySkip'));
+  await page.waitForFunction(() => playing()?.cuts > 0 || !playing(), null, { timeout: 40000 });
+  await page.screenshot({ path: `${shots}/g-replay.png` });
+  await page.click('#replaySkip');
+  check('pular volta ao resultado', await page.isVisible('#over[open]') && await page.evaluate(() => !playing()));
   await page.click('#again');
   check('jogar de novo zera o placar', (await page.textContent('#scoreMe')) === '0');
   await page.click('#exit');
   check('sair volta ao início', await page.isVisible('#start'));
+  await page.click('#openRecords');
+  const table = await page.textContent('#recordsBody');
+  check('recordes guardam a partida', /Sem câmera/.test(table) && /[01] de 1/.test(table), table.slice(0, 90));
+  await page.screenshot({ path: `${shots}/g-recordes.png` });
+  await page.click('#recordsClose');
   await page.reload();
   check('escolhas ficam lembradas', await page.isChecked('[value=count]') && await page.isChecked('[value=hard]'));
   await page.click('#nocam');

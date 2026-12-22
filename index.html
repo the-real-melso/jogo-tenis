@@ -49,7 +49,7 @@
   </section>
   <section id="actions">
     <button id="play" class="main">Jogar com a câmera</button>
-    <div class="pair"><button id="nocam">Sem câmera</button><button id="calibrate">Calibrar</button><button id="open">Testar</button></div>
+    <div class="pair"><button id="nocam">Sem câmera</button><button id="calibrate">Calibrar</button><button id="open">Testar</button><button id="openRecords">Recordes</button></div>
     <p id="error" role="alert" hidden></p>
     <p id="offline" class="small" role="status" hidden></p>
     <p class="small">A imagem é analisada só neste aparelho. Nada é gravado ou enviado.</p>
@@ -63,6 +63,8 @@
   <div id="preview" hidden></div>
   <div id="cue" role="status"></div>
   <p id="howto"></p>
+  <p id="replayLabel"></p>
+  <button id="replaySkip">Pular</button>
   <p id="gameWarning" class="warning" role="status" hidden></p>
 </main>
 
@@ -103,9 +105,15 @@
   <img id="overFace" alt="">
   <h2 id="overTitle" tabindex="-1" autofocus></h2>
   <p id="overScore"></p>
-  <div class="pair"><button id="again" class="main">Jogar de novo</button><button id="overExit">Sair</button></div>
+  <p id="overNews" hidden></p>
+  <div class="pair"><button id="again" class="main">Jogar de novo</button><button id="replay">Melhor ponto</button><button id="overExit">Sair</button></div>
   <pre id="overReport"></pre>
   <button id="overCopy">Copiar relatório</button>
+</dialog>
+<dialog id="records">
+  <h2 tabindex="-1" autofocus>Recordes</h2>
+  <div id="recordsBody"></div>
+  <div class="pair"><button id="recordsClose" class="main">Fechar</button><button id="recordsErase">Apagar recordes</button></div>
 </dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>

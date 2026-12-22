@@ -3,7 +3,7 @@
 Tênis no navegador, sem controle: a câmera lê o movimento do braço.
 Design em `docs/superpowers/specs/`, planos em `docs/superpowers/plans/`.
 
-**Etapa atual: 6, acabamento (visual realista pronto).** Golpes em `src/swing.ts`, calibração em `calibrate.ts`, treino em `src/game/training.ts`. Regras em `src/game/match.ts`, níveis e adversários em `rivals.ts`. Desenho: `art.ts` (materiais), `sky.ts` (céu e luz), `sculpt.ts` (escultura), `characters.ts` (bonecos), `cloth.ts` (panos), `world.ts` (cenário), `post.ts` (tratamento de filme), `view.ts` (junta tudo). Modos Alta e Leve. Os retratos em `public/faces` são fotos de `e2e/lab.html?retrato=count`. Tudo é gerado por código; a fonte é Mystery Quest (licença OFL).
+**Etapa atual: 6, acabamento (visual realista, recordes e replay prontos; falta ajustar desempenho e computador).** Golpes em `src/swing.ts`, calibração em `calibrate.ts`, treino em `src/game/training.ts`. Regras em `src/game/match.ts`, níveis e adversários em `rivals.ts`. Desenho: `art.ts` (materiais), `sky.ts` (céu e luz), `sculpt.ts` (escultura), `characters.ts` (bonecos), `cloth.ts` (panos), `world.ts` (cenário), `post.ts` (tratamento de filme), `view.ts` (junta tudo). Modos Alta e Leve. Os retratos em `public/faces` são fotos de `e2e/lab.html?retrato=count`. Tudo é gerado por código; a fonte é Mystery Quest (licença OFL).
 
 Decisão do projeto: nada na tela julga ou marca o tempo nem o lado do golpe; o jogador se guia pela bola.
 
@@ -22,3 +22,5 @@ Decisão do projeto: nada na tela julga ou marca o tempo nem o lado do golpe; o 
 **Sem internet:** `scripts/build-sw.mjs` gera `dist/sw.js` a cada build. O jogo é guardado na primeira visita; os arquivos da câmera, só depois do primeiro uso dela.
 
 **Visual (modo Alta):** `public/photos` traz materiais e uma estátua do [Poly Haven](https://polyhaven.com) (CC0), reduzidos por `scripts/photos.py` e `scripts/statue.mjs`. `src/game/photos.ts` baixa tudo na primeira partida em Alta; se falhar, o jogo usa os materiais calculados. O modo Leve não baixa nada disso.
+
+**Recordes e replay:** `src/records.ts` guarda resultados só no aparelho (`localStorage`). `src/game/replay.ts` grava posições, não vídeo: o melhor ponto da partida fica na memória até a próxima.

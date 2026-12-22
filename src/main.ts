@@ -6,6 +6,7 @@ import { FOE_IDS, LEVEL_IDS, pick } from './game/rivals';
 import { calibrateMode } from './mode-calibrate';
 import { loadPhotos } from './game/photos';
 import { gameMode } from './mode-game';
+import { showRecords } from './mode-records';
 import { testMode } from './mode-test';
 import { offline } from './offline';
 import { unlockSound } from './sound';
@@ -111,6 +112,8 @@ play.onclick = () => enter('game', true, play);
 open.onclick = () => enter('test', true, open);
 calibrate.onclick = () => enter('calib', true, calibrate);
 nocam.onclick = () => enter('game', false, nocam);
+$('openRecords').onclick = showRecords;
+$('recordsClose').onclick = () => $<HTMLDialogElement>('records').close();
 $('testExit').onclick = leave;
 
 addEventListener('keydown', (e) => { if (!e.repeat) mode?.key(e.key.toLowerCase()); });

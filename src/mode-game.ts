@@ -6,6 +6,10 @@ import { PLAN, Training, type Lesson } from './game/training';
 import { View } from './game/view';
 import { startMusic, stopMusic } from './music';
 import { bounceSound, cpuHitSound, endSound, hitSound, netSound, pointSound, promptSound, targetSound, whiffSound } from './sound';
+import { FrameLog } from './frames';
+import { Player, Recorder } from './game/replay';
+import { readRecords } from './mode-records';
+import { addResult } from './records';
 import { spinOf, type Shot, type Stroke } from './swing';
 import { readGesture, type Touch } from './swipe';
 import { $, copyFrom, load, median, save, setText, showWarning } from './util';
@@ -40,14 +44,19 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   let nextSpin = 0; // seta apertada antes do golpe, no teclado
   let lesson: Lesson | null = null;
   let lastStroke: Stroke = 'forehand';
-  let stats: { offsets: number[]; hits: number; wrong: number; whiffs: number; shots: Record<string, number>; reasons: string[]; frames: number[] };
+  let stats: { offsets: number[]; hits: number; wrong: number; whiffs: number; shots: Record<string, number>; reasons: string[]; frames: FrameLog; rally: number; longest: number };
+  let recorder = new Recorder();
+  let replay: Player | null = null;
 
   const say = (text: string, ms: number) => { message = text; messageUntil = performance.now() + ms; };
 
   function onEvent(e: GameEvent) {
+    if (match) recorder.event(match, e);
     switch (e.type) {
       case 'hit':
         tossed = false;
+        stats.rally = e.kind === 'serve' ? 1 : stats.rally + 1;
+        stats.longest = Math.max(stats.longest, stats.rally);
         view.hit(e.by, e.stroke, e.power, e.kind, e.spin, match.ball.p);
         if (e.by === 'cpu') return cpuHitSound();
         hitSound(e.stroke === 'forehand' || e.kind === 'smash', e.power);
@@ -89,10 +98,11 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   }
 
   function start() {
-    stats = { offsets: [], hits: 0, wrong: 0, whiffs: 0, shots: {}, reasons: [], frames: [] };
+    stats = { offsets: [], hits: 0, wrong: 0, whiffs: 0, shots: {}, reasons: [], frames: new FrameLog(), rally: 0, longest: 0 };
+    recorder = new Recorder();
     match = new (training ? Training : Match)({ hand, seed: (Math.random() * 2 ** 32) >>> 0, level: levelFor(levelId, training ? 'scarecrow' : foe), onEvent });
     lesson = null;
-    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { match, view });
+    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { match, view, recorder, playing: () => replay });
     message = '';
     resumeAt = performance.now() + (withCamera ? 4000 : 0); // tempo de voltar ao lugar
     showScore();
@@ -109,16 +119,24 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
       setText('overTitle', won ? `Você venceu o ${rival}!` : `O ${rival} venceu`);
       setText('overScore', `${match.score.me} a ${match.score.cpu}`);
     }
+    const way = withCamera ? 'camera' as const : 'dedo' as const, base = { level: levelId, way, rally: stats.longest };
+    const { records, news } = addResult(readRecords(), match instanceof Training ? { ...base, foe: 'machine', targets: match.onTarget }
+      : { ...base, foe: foe as Exclude<FoeId, 'machine'>, me: match.score.me, cpu: match.score.cpu });
+    save('records', JSON.stringify(records));
+    $('overNews').hidden = !news.length;
+    setText('overNews', news.length ? `Recorde: ${news.join('; ')}.` : '');
+    $('replay').hidden = training || !recorder.best;
     const tally: Record<string, number> = {};
     for (const r of stats.reasons) tally[r] = (tally[r] ?? 0) + 1;
-    const off = median(stats.offsets), frame = median(stats.frames);
+    const off = median(stats.offsets);
     setText('overReport', [
       `Placar ${match.score.me} a ${match.score.cpu}, ${levelId}, ${foe}, ${withCamera ? 'câmera' : 'sem câmera'}, mão ${hand === 'right' ? 'direita' : 'esquerda'}`,
       `Golpes ${stats.hits}, furados ${stats.whiffs}, lado trocado ${stats.wrong}`,
       `Tipos: ${Object.entries(stats.shots).map(([k, n]) => `${k} ${n}`).join(', ') || '–'}`,
       `Tempo do golpe (mediana): ${off === null ? '–' : `${Math.abs(Math.round(off))} ms ${off < 0 ? 'cedo' : 'tarde'}`}`,
       `Pontos: ${Object.entries(tally).map(([k, n]) => `${k} ${n}`).join(', ')}`,
-      `Visual ${quality === 'high' ? 'alta' : 'leve'}${view.state}; jogo: ${frame ? Math.round(1000 / frame) : '–'} quadros/s`,
+      `Visual ${quality === 'high' ? 'alta' : 'leve'}${view.state}; jogo: ${stats.frames.summary}`,
+      `Troca mais longa: ${stats.longest} golpes`,
       ...(withCamera ? [vision.summary] : []),
       navigator.userAgent,
     ].join('\n'));
@@ -127,7 +145,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   }
 
   function swing(shot: Shot, power: number, delay: number, spin = 0, aim?: number) {
-    if (over.open || paused()) return;
+    if (over.open || replay || paused()) return;
     lastStroke = shot === 'forehand' || shot === 'backhand' ? shot : match.side ?? 'forehand';
     match.swing(shot, power, delay, spin, aim);
   }
@@ -136,7 +154,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   vision.onMotion = () => {};
   vision.onSwing = (s, delay) => swing(s.shot, vision.power(s.speed), delay, spinOf(s.lift));
   vision.onWarning = (text) => {
-    showWarning('gameWarning', text);
+    if (!replay) showWarning('gameWarning', text);
     warned = !!text;
     if (!warned) badSince = 0;
     else badSince ||= performance.now();
@@ -151,11 +169,12 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
     // Volta de segundo plano ou engasgo longo não faz a partida saltar.
     const dt = Math.min(0.1, elapsed / 1000);
     if (warned && now - badSince > PAUSE_AFTER) resumeAt = now + 3000;
+    if (replay) return playReplay(dt);
     if (!over.open && !paused()) {
-      stats.frames.push(elapsed);
-      if (stats.frames.length > 600) stats.frames.shift();
+      stats.frames.add(elapsed, `placar ${match.score.me} a ${match.score.cpu}, ${match.phase === 'rally' ? `troca com ${stats.rally} golpes` : match.phase === 'serve' ? 'saque' : 'fim do ponto'}`);
       acc += dt;
       while (acc >= STEP) { match.step(STEP); acc -= STEP; }
+      recorder.frame(match);
     }
     if (match instanceof Training) view.target(match.target);
     view.render(match, paused() ? 0 : dt);
@@ -163,6 +182,36 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
     if (match instanceof Training && match.lesson !== lesson && !paused()) { lesson = match.lesson; showScore(); say((withCamera ? LESSON : LESSON_TOUCH)[lesson], 2600); }
     hud(now);
   }
+
+  function startReplay() {
+    if (!recorder.best) return;
+    over.close();
+    replay = new Player(recorder.best);
+    view.mood(null);
+    $('game').classList.add('replaying');
+    showWarning('gameWarning', null);
+    setText('cue', '', '');
+    setText('replayLabel', `Melhor ponto: ${recorder.best.hits} golpes`);
+  }
+  function endReplay() {
+    if (!replay) return;
+    replay = null;
+    $('game').classList.remove('replaying');
+    over.showModal();
+  }
+  function playReplay(dt: number) {
+    const p = replay!, { scene, dt: passed, marks } = p.step(dt);
+    for (const { e, at } of marks) {
+      if (e.type === 'hit') { view.hit(e.by, e.stroke, e.power, e.kind, e.spin, at); if (e.by === 'me') hitSound(e.stroke === 'forehand', e.power); else cpuHitSound(); }
+      if (e.type === 'bounce') { view.bounce(at); bounceSound(); }
+      if (e.type === 'net') netSound();
+      if (e.type === 'point') view.mood(e.to);
+    }
+    view.render(scene, passed, p.shot(scene, innerHeight > innerWidth));
+    if (p.done) endReplay();
+  }
+  $('replay').onclick = startReplay;
+  $('replaySkip').onclick = endReplay;
 
   let lastCount = 0;
   function hud(now: number) {
@@ -182,7 +231,7 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
   let finger: number | null = null, path: Touch[] = [];
   const point = (e: PointerEvent): Touch => ({ t: e.timeStamp, x: e.clientX, y: e.clientY });
   canvas.onpointerdown = (e) => {
-    if (withCamera || finger !== null) return;
+    if (withCamera || replay || finger !== null) return;
     finger = e.pointerId;
     path = [point(e)];
     canvas.setPointerCapture(e.pointerId);
@@ -228,12 +277,13 @@ export function gameMode(vision: Vision, hand: Hand, levelId: LevelId, foe: FoeI
 
   return {
     key(k: string) {
+      if (replay) { if (k === 'escape' || k === ' ') endReplay(); return; }
       if (k === 'arrowup' || k === 'arrowdown') { nextSpin = k === 'arrowup' ? 0.8 : -0.8; return; }
       const shot = ({ f: 'forehand', b: 'backhand', s: 'overhead', l: 'lob' } as Record<string, Shot>)[k];
       if (!shot) return;
       swing(shot, 0.5, 0, nextSpin);
       nextSpin = 0;
     },
-    stop() { live = false; stopMusic(); if (over.open) over.close(); view.dispose(); },
+    stop() { live = false; stopMusic(); replay = null; $('game').classList.remove('replaying'); if (over.open) over.close(); view.dispose(); },
   };
 }
