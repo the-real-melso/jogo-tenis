@@ -34,3 +34,17 @@ test('o ponto de contato fica depois do quique, em altura confortável', () => {
   expect(c.z).toBeGreaterThan(8);
   expect(c.z).toBeLessThan(COURT.halfLength + 4);
 });
+
+test('topspin cai no mesmo alvo e salta mais; slice quica baixo', () => {
+  const shot = (spin: number) => {
+    const from = { x: 0, y: 1, z: 12 }, to = { x: 1, y: 0, z: -8 };
+    const b: Ball = { p: { ...from }, v: launch(from, to, 1.3, spin), spin };
+    const c = predictContact({ p: { ...b.p }, v: { ...b.v }, spin });
+    while (stepBall(b, 1 / 240) !== 'bounce');
+    expect(b.p.x).toBeCloseTo(1, 1);
+    expect(b.p.z).toBeCloseTo(-8, 0);
+    return c.y;
+  };
+  expect(shot(1)).toBeGreaterThan(shot(0) * 1.2);
+  expect(shot(-1)).toBeLessThan(shot(0) * 0.75);
+});

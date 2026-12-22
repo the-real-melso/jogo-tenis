@@ -1,5 +1,5 @@
 import { hitSound, promptSound } from './sound';
-import type { Stroke } from './swing';
+import type { Shot, Stroke } from './swing';
 import { makePrompts, Trial } from './trial';
 import { $, copyFrom, NAME, setText, showWarning } from './util';
 import type { Vision } from './vision';
@@ -17,15 +17,15 @@ export function testMode(vision: Vision, handName: string) {
   sens.value = String(vision.sens);
 
   const showCounts = () => { setText('nF', String(counts.forehand)); setText('nB', String(counts.backhand)); };
-  function hit(stroke: Stroke, speed: number | null) {
+  function hit(shot: Shot, speed: number | null) {
     const now = performance.now();
-    hitSound(stroke === 'forehand');
-    counts[stroke]++;
-    trial?.swing(stroke, now);
+    hitSound(shot !== 'backhand');
+    // Os contadores e o teste guiado são só de forehand e backhand.
+    if (shot === 'forehand' || shot === 'backhand') { counts[shot]++; trial?.swing(shot, now); }
     hitUntil = now + 700;
     showCounts();
     setText('speed', speed ? speed.toFixed(1) : '–');
-    setText('big', NAME[stroke], 'hit');
+    setText('big', NAME[shot], 'hit');
     $('stage').className = 'hit';
   }
   function stopTrial() { trial = null; setText('guided', 'Teste guiado'); }
@@ -68,7 +68,7 @@ export function testMode(vision: Vision, handName: string) {
       : `Fique parado ${s}`, '');
   }
 
-  vision.onSwing = (s) => hit(s.stroke, s.speed);
+  vision.onSwing = (s) => hit(s.shot, s.speed);
   vision.onMotion = (speed) => trial?.motion(speed, performance.now());
   vision.onWarning = (t) => showWarning('warning', t);
   const timer = setInterval(() => {

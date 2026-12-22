@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><body style="margin:0;background:#334"><script type="module">
 import * as THREE from 'three';
 import { Figure } from '/src/game/characters.ts';
+import { Machine } from '/src/game/machine.ts';
 import { makeSky } from '/src/game/sky.ts';
 const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 r.setSize(1500, 1000); document.body.append(r.domElement);
@@ -24,6 +25,6 @@ const face = new URLSearchParams(location.search).has('face');
 });
 const cam = new THREE.PerspectiveCamera(24, 1.5, .1, 60); cam.position.set(0, face ? 1.85 : 0, face ? 3.9 : 14.6); cam.lookAt(0, face ? 1.83 : -0.15, 0);
 r.render(scene, cam); if (portrait) { while (scene.children.length) scene.remove(scene.children[0]); scene.background = null; r.setClearColor(0, 0); r.setSize(400, 400); document.body.style.background = 'transparent'; scene.add(k, b);
-  const f = new Figure(portrait, 1, 1, 'high'); f.update({ x: 0, z: 0, vx: 0, vz: 0 }, 1e-3, { ready: false, toss: false, ballX: 0, ballY: 1.8 }); f.racket.visible = false; f.root.scale.setScalar(1); f.root.rotation.y = 0.28; scene.add(f.root);
-  const c2 = new THREE.PerspectiveCamera(24, 1, .1, 60); const h = portrait === 'count' ? 1.8 : 1.93; c2.position.set(0, h, 2.55); c2.lookAt(0, h, 0); r.render(scene, c2); } window.done = Math.round(performance.now() - t0);
+  const f = portrait === 'machine' ? new Machine('high') : new Figure(portrait, 1, 1, 'high'); f.update({ x: 0, z: 0, vx: 0, vz: 0 }, 1e-3, { ready: false, toss: false, ballX: 0, ballY: 1.8 }); if (f.racket) f.racket.visible = false; f.root.scale.setScalar(1); f.root.rotation.y = 0.28; scene.add(f.root);
+  const c2 = new THREE.PerspectiveCamera(24, 1, .1, 60); const h = portrait === 'machine' ? 1.1 : portrait === 'count' ? 1.8 : 1.93; c2.position.set(0, h, portrait === 'machine' ? 5.2 : 2.55); c2.lookAt(0, h, 0); r.render(scene, c2); } window.done = Math.round(performance.now() - t0);
 </script>

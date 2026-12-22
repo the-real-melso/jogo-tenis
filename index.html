@@ -14,8 +14,8 @@
 <main id="start">
   <section id="intro">
     <h1>Tênis com câmera</h1>
-    <p>Deite o celular e apoie-o a cerca de 2 metros, com a tela virada para você. A câmera precisa ver da sua cabeça ao quadril.</p>
-    <p>Olhe a bola: bata quando ela chegar à raquete. Entre os golpes, espere com a mão na frente do corpo.</p>
+    <p>Apoie o celular deitado a 2 metros, com a tela para você. A câmera precisa ver da cabeça ao quadril.</p>
+    <p>Bata quando a bola chegar à raquete e volte a mão para a frente do corpo. Os outros golpes estão no Treino.</p>
   </section>
   <section id="choices">
     <fieldset>
@@ -23,6 +23,7 @@
       <label><input type="radio" name="rival" value="scarecrow"><span><img id="face-scarecrow" src="./faces/scarecrow.webp" alt=""><b>Espantalho</b><small>Devolve quase tudo, sem força</small></span></label>
       <label><input type="radio" name="rival" value="count"><span><img id="face-count" src="./faces/count.webp" alt=""><b>Conde</b><small>Ataca forte, erra mais</small></span></label>
       <label><input type="radio" name="rival" value="digger"><span><img id="face-digger" src="./faces/digger.webp" alt=""><b>Coveiro</b><small>Saca forte, corre pouco</small></span></label>
+      <label><input type="radio" name="rival" value="machine"><span><img id="face-machine" src="./faces/machine.webp" alt=""><b>Treino</b><small>Máquina de bolas</small></span></label>
     </fieldset>
     <fieldset>
       <legend>Nível</legend>
@@ -45,7 +46,7 @@
   </section>
   <section id="actions">
     <button id="play" class="main">Jogar com a câmera</button>
-    <div class="pair"><button id="nocam">Jogar sem câmera</button><button id="open">Testar a câmera</button></div>
+    <div class="pair"><button id="nocam">Sem câmera</button><button id="calibrate">Calibrar</button><button id="open">Testar</button></div>
     <p id="error" role="alert" hidden></p>
     <p class="small">A imagem é analisada só neste aparelho. Nada é gravado ou enviado.</p>
   </section>
@@ -53,7 +54,7 @@
 
 <main id="game" hidden>
   <canvas id="court"></canvas>
-  <div id="score"><span>Você</span> <b id="scoreMe">0</b><b id="scoreCpu">0</b> <span id="rivalName">Rival</span></div>
+  <div id="score"><span id="meName">Você</span> <b id="scoreMe">0</b><b id="scoreCpu">0</b> <span id="rivalName">Rival</span></div>
   <div id="corner"><button id="music"></button><button id="exit">Sair</button></div>
   <div id="preview" hidden></div>
   <div id="cue" role="status"></div>
@@ -66,6 +67,7 @@
     <div id="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
     <p id="warning" class="warning" role="status" hidden></p>
     <div id="big" aria-live="assertive"></div>
+    <button id="calibSkip">Pular</button>
   </div>
   <section id="counts">
     <div><b id="nF">0</b><span>forehand</span></div>

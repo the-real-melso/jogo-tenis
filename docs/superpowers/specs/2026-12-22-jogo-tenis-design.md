@@ -15,7 +15,6 @@ Um jogo de tênis com a sensação do Wii Sports Tennis, sem controle: a câmera
 ## Fora do escopo por enquanto
 - Controlar a corrida com as pernas (ideia futura: passo lateral como joystick).
 - Multiplayer online (fase posterior).
-- Visual realista.
 
 ## O que faria o jogo falhar
 - Atraso perceptível entre o swing e a raquetada.
@@ -70,7 +69,7 @@ Adversários originais com personalidade: paredão, agressivo e sacador (por exe
 3. **Níveis e adversários.**
 4. **Visual 3D gótico,** animações e sons originais.
 5. **Extras:** calibração de 10 segundos, treino com máquina de bolas, saque, lob, smash e efeitos.
-6. **Acabamento:** recordes (salvos no aparelho), replay do melhor ponto, desempenho e ajuste para computador.
+6. **Acabamento:** recordes (salvos no aparelho), replay do melhor ponto, desempenho e ajuste para computador; render ainda melhor (pedido em 22/12).
 7. **Depois:** dois jogadores online.
 
 ## A cargo de quem constrói

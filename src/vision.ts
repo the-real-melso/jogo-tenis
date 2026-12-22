@@ -1,8 +1,9 @@
-import { BodyTracker, framing, type Hand, type Point } from './body';
+import { BodyTracker, framing, type ArmSample, type Hand, type Point } from './body';
 import { cameraErrorMessage, eachFrame, openCamera } from './camera';
 import { PoseEngine } from './pose';
+import { parseCalib, type Calib } from './calibrate';
 import { load, median, save } from './util';
-import { SwingDetector, type Swing } from './swing';
+import { SWING, SwingDetector, type Swing } from './swing';
 
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24]];
 const DEFAULT_SENS = 4.5;
@@ -13,6 +14,7 @@ export class Vision {
   /** `delay` = segundos entre a captura do quadro e a detecção. */
   onSwing: (s: Swing, delay: number) => void = () => {};
   onMotion: (speed: number) => void = () => {};
+  onSample: (s: ArmSample) => void = () => {};
   onWarning: (text: string | null) => void = () => {};
   running = false;
   sens = Number(load('sens')) || DEFAULT_SENS;
@@ -33,7 +35,26 @@ export class Vision {
   /** O controle cresce com a sensibilidade; o limiar de velocidade é o inverso. */
   get minSpeed() { return 8 - this.sens; }
   setSens(v: number) { this.sens = v; this.detector.minSpeed = this.minSpeed; save('sens', String(v)); }
-  setHand(hand: Hand) { this.hand = hand; this.body = new BodyTracker(hand); }
+  setHand(hand: Hand) { this.hand = hand; this.body = new BodyTracker(hand); this.apply(parseCalib(load(`calib-${hand}`))); }
+
+  calib: Calib | null = null;
+  /** Guarda a calibração da mão atual; null só a desliga, sem apagar a salva. */
+  setCalib(c: Calib | null) {
+    this.apply(c);
+    if (!c) return;
+    save(`calib-${this.hand}`, JSON.stringify(c));
+    this.setSens(8 - c.minSpeed);
+  }
+  private apply(c: Calib | null) {
+    this.calib = c;
+    this.detector.forehandStart = c?.forehandStart ?? SWING.forehandStart;
+    this.detector.backhandStart = c?.backhandStart ?? SWING.backhandStart;
+  }
+  /** Força do golpe de 0 a 1, na escala de quem calibrou. */
+  power(speed: number) {
+    const top = this.calib ? Math.max(this.calib.full, this.minSpeed + 2) : this.minSpeed + 9;
+    return Math.min(1, Math.max(0, (speed - this.minSpeed) / (top - this.minSpeed)));
+  }
 
   /** Abre a câmera e carrega o modelo. Rejeita com uma mensagem pronta para mostrar. */
   async start(progress: (text: string) => void) {
@@ -69,7 +90,7 @@ export class Vision {
   get workText() { const w = median(this.works); return w === null ? '–' : `${Math.round(w)} ms`; }
   get fpsText() { const g = median(this.gaps); return g ? String(Math.round(1000 / g)) : '–'; }
   get summary() {
-    return `Câmera: atraso ${this.delayText}, análise ${this.workText}, ${this.fpsText} quadros/s, ${this.engine.delegate}, ${this.video.videoWidth}x${this.video.videoHeight}, velocidade mínima ${this.minSpeed}`;
+    return `Câmera: atraso ${this.delayText}, análise ${this.workText}, ${this.fpsText} quadros/s, ${this.engine.delegate}, ${this.video.videoWidth}x${this.video.videoHeight}, velocidade mínima ${this.minSpeed.toFixed(1)}, ${this.calib ? `calibrada (força ${this.calib.full.toFixed(1)}, lados ${this.calib.forehandStart.toFixed(2)} e ${this.calib.backhandStart.toFixed(2)})` : 'sem calibração'}`;
   }
 
   private frame(now: number, captured: number | null) {
@@ -85,7 +106,7 @@ export class Vision {
     const done = performance.now();
     // Sem a hora da captura, conta a partir da chegada do quadro (mostrado com "≥").
     if (swing) this.onSwing(swing, (done - seenAt) / 1000);
-    if (sample) this.onMotion(this.detector.speed);
+    if (sample) { this.onSample(sample); this.onMotion(this.detector.speed); }
 
     keep(this.works, done - began);
     keep(this.delays, done - seenAt);

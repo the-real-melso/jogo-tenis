@@ -66,6 +66,8 @@ export function pointSound(mine: boolean) {
     tone(f * 4, f * 4, 0.16, 0.04, 'sine', i * 0.1);
   });
 }
+/** Bola no alvo do treino. */
+export const targetSound = () => [988, 1319].forEach((f, i) => tone(f, f, 0.35, 0.18, 'sine', i * 0.08));
 /** Fim de partida: sinos se venceu, uivo de vento se perdeu. */
 export function endSound(won: boolean) {
   if (won) [440, 554, 659, 880, 1109].forEach((f, i) => tone(f, f, 0.9, 0.18, 'sine', i * 0.14));

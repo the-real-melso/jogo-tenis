@@ -1,4 +1,4 @@
-// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [camera.mjpeg]. Com vídeo testa a câmera; sem, o teclado.
+// Joga no Chromium. Uso: npm run build && node e2e/game.mjs [pasta-das-imagens] [treino | camera.mjpeg [calibrar]]. Com vídeo testa a câmera; sem, o teclado.
 // O vídeo deve ter golpes nos primeiros ~20 s e depois a cena vazia, para testar a pausa.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -70,14 +70,6 @@ async function keyboard() {
   check('sair volta ao início', await page.isVisible('#start'));
   await page.reload();
   check('escolhas ficam lembradas', await page.isChecked('[value=count]') && await page.isChecked('[value=hard]'));
-  for (const [text, id] of [['Espantalho', 'scarecrow'], ['Conde', 'count'], ['Coveiro', 'digger']]) {
-    await page.click(`text=${text}`);
-    await page.click('#nocam');
-  await page.waitForSelector('#game:not([hidden])');
-    await page.waitForFunction(() => match.canServe);
-    await page.screenshot({ path: `${shots}/g-${id}.png`, clip: { x: 330, y: 110, width: 160, height: 100 } });
-    await page.click('#exit');
-  }
   await page.click('#nocam');
   await page.waitForSelector('#game:not([hidden])');
   const memory = () => page.evaluate(() => JSON.stringify(view.renderer.info.memory));
@@ -91,9 +83,41 @@ async function keyboard() {
   await browser.close();
 }
 
+async function training() {
+  const { browser, page } = await open();
+  await page.click('text=Leve');
+  await page.click('text=Máquina de bolas');
+  await page.evaluate(() => { window.cues = []; new MutationObserver(() => cues.push(document.getElementById('cue').textContent)).observe(document.getElementById('cue'), { childList: true }); });
+  await page.click('#nocam');
+  await page.waitForSelector('#game:not([hidden])');
+  await page.waitForFunction(() => cues.includes('Forehand'));
+  check('treino anuncia o bloco', true);
+  check('treino mostra alvos e bolas', /Alvos.*Bolas/s.test(await page.textContent('#score')));
+  await page.waitForFunction(() => match.phase === 'rally', null, { timeout: 20000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${shots}/g-treino.png` });
+  await page.evaluate(() => {
+    let done = null;
+    for (let i = 0; i < 120 * 400 && match.phase !== 'over'; i++) {
+      match.step(1 / 120);
+      if (match.phase !== 'rally' || match.receiver !== 'me' || !match.contact || match.contact === done || match.time < match.contact.time) continue;
+      done = match.contact;
+      const key = match.high ? 's' : match.lesson === 'lob' ? 'l' : match.side[0];
+      if (i % 2) dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      dispatchEvent(new KeyboardEvent('keydown', { key }));
+    }
+  });
+  await page.waitForSelector('#over[open]');
+  const report = await page.textContent('#overReport');
+  check('treino termina e conta os golpes novos', /Treino completo/.test(await page.textContent('#overTitle')) && /smash/.test(report) && /lob/.test(report) && /topspin/.test(report), report.split('\n').slice(1, 3).join(' | '));
+  await browser.close();
+}
+
 async function withCamera() {
   const { browser, page } = await open(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`]);
   await page.click('text=Leve'); await page.click('#play');
+  await page.waitForSelector('#test.calibrating:not([hidden])', { timeout: 60000 });
+  await page.click('#calibSkip');
   await page.waitForSelector('#game:not([hidden])', { timeout: 60000 });
   await page.waitForFunction(() => match.phase !== 'serve', null, { timeout: 30000 });
   check('golpe na câmera saca', true);
@@ -107,6 +131,22 @@ async function withCamera() {
   check('voltar ao quadro retoma', true);
   await browser.close();
 }
-await (camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
+/** Vídeo com golpes o tempo todo: a calibração termina sozinha, é lembrada e não volta na partida seguinte. */
+async function calibration() {
+  const { browser, page } = await open(['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`]);
+  await page.click('text=Leve');
+  await page.click('#calibrate');
+  await page.waitForSelector('#test.calibrating:not([hidden])', { timeout: 60000 });
+  await page.waitForTimeout(5500);
+  await page.screenshot({ path: `${shots}/g-calibra.png` });
+  await page.waitForSelector('#start:not([hidden])', { timeout: 45000 });
+  const saved = await page.evaluate(() => localStorage.getItem('calib-right'));
+  check('calibração termina e fica salva', !!saved, saved);
+  await page.click('#play');
+  await page.waitForSelector('#game:not([hidden])', { timeout: 30000 });
+  check('partida seguinte não pede calibração', !(await page.isVisible('#test')));
+  await browser.close();
+}
+await (process.argv[4] === 'calibrar' ? calibration() : camera === 'treino' ? training() : camera ? withCamera() : keyboard()); // um de cada vez, para um não roubar processador do outro
 await server.close();
 process.exitCode = failed ? 1 : 0;

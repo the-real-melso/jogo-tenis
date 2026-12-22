@@ -11,8 +11,8 @@ test('todo saque da IA entra, em qualquer combinação', () => {
       m.step(1 / 120);
       if (m.canServe) m.swing('forehand', 0.5, 0);
     }
-    const aces = events.filter((e, i) => e.type === 'hit' && e.by === 'cpu' && e.serve && events.slice(i).find((x) => x.type === 'point' && x.reason !== 'missed') === events.slice(i).find((x) => x.type === 'point'));
-    expect(events.some((e) => e.type === 'hit' && e.by === 'cpu' && e.serve)).toBe(true);
+    const aces = events.filter((e, i) => e.type === 'hit' && e.by === 'cpu' && e.kind === 'serve' && events.slice(i).find((x) => x.type === 'point' && x.reason !== 'missed') === events.slice(i).find((x) => x.type === 'point'));
+    expect(events.some((e) => e.type === 'hit' && e.by === 'cpu' && e.kind === 'serve')).toBe(true);
     expect(aces).toEqual([]);
   }
 });
@@ -30,4 +30,23 @@ test('escolha salva inválida cai no padrão', () => {
   expect(pick(LEVEL_IDS, null, 'medium')).toBe('medium');
   expect(pick(LEVEL_IDS, 'xyz', 'medium')).toBe('medium');
   expect(pick(LEVEL_IDS, 'hard', 'medium')).toBe('hard');
+});
+
+test('só o lob da IA vira bola de smash, em qualquer nível', () => {
+  let high = 0, lobs = 0;
+  for (const l of LEVEL_IDS) for (const r of RIVAL_IDS) {
+    const m: Match = new Match({ hand: 'right', seed: 9, level: levelFor(l, r), onEvent: (e) => {
+      if (e.type !== 'hit' || e.by !== 'cpu') return;
+      if (e.kind === 'lob') lobs++;
+      if (m.high) high++;
+      if (m.high) expect(e.kind).toBe('lob');
+    } });
+    for (let i = 0; i < 120 * 400 && m.phase !== 'over'; i++) {
+      m.step(1 / 120);
+      if (m.canServe) m.swing('forehand', 0.5, 0);
+      if (m.phase === 'rally' && m.receiver === 'me' && m.contact && m.time >= m.contact.time) m.swing(m.side!, 0.4, 0);
+    }
+  }
+  expect(lobs).toBeGreaterThan(5);
+  expect(high).toBe(lobs);
 });

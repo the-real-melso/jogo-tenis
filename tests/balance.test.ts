@@ -23,3 +23,7 @@ for (const rival of RIVAL_IDS)
 test('balançar o braço sem parar perde até no médio', () => {
   expect(simulate(0, 40, true).win).toBeLessThan(0.1);
 });
+
+test('mandar lob sem parar e sem mirar o tempo também perde', () => {
+  expect(simulate(0, 40, 'lob').win).toBeLessThan(0.2);
+});

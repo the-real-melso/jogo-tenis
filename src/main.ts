@@ -2,7 +2,8 @@ import '@fontsource/mystery-quest/latin-400.css';
 import './style.css';
 import type { Hand } from './body';
 import type { Quality } from './game/art';
-import { LEVEL_IDS, pick, RIVAL_IDS } from './game/rivals';
+import { FOE_IDS, LEVEL_IDS, pick } from './game/rivals';
+import { calibrateMode } from './mode-calibrate';
 import { gameMode } from './mode-game';
 import { testMode } from './mode-test';
 import { unlockSound } from './sound';
@@ -12,8 +13,9 @@ import { Vision } from './vision';
 type Mode = { key(k: string): void; stop(): void };
 
 const vision = new Vision($<HTMLVideoElement>('video'), $<HTMLCanvasElement>('overlay'));
+if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { vision });
 let mode: Mode | null = null;
-const buttons = ['play', 'open', 'nocam'].map((id) => $<HTMLButtonElement>(id));
+const buttons = ['play', 'open', 'nocam', 'calibrate'].map((id) => $<HTMLButtonElement>(id));
 const labels = buttons.map((b) => b.textContent!);
 
 /** Opções da tela inicial, lembradas neste aparelho. */
@@ -21,7 +23,7 @@ const radio = (name: string, value: string) => document.querySelector<HTMLInputE
 const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
 radio('hand', pick(['right', 'left'], load('hand'), 'right')).checked = true;
 radio('level', pick(LEVEL_IDS, load('level'), 'medium')).checked = true;
-radio('rival', pick(RIVAL_IDS, load('rival'), 'scarecrow')).checked = true;
+radio('rival', pick(FOE_IDS, load('rival'), 'scarecrow')).checked = true;
 radio('quality', pick(['high', 'low'], load('quality'), 'high')).checked = true;
 
 async function keepAwake() {
@@ -32,11 +34,27 @@ function showError(text: string | null) {
   $('error').textContent = text ?? '';
 }
 
-async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonElement) {
+/** Mostra uma tela; a mesma câmera aparece grande no teste e pequena no jogo. */
+function show(id: 'game' | 'test', camera: 'preview' | 'cam') {
+  $('game').hidden = id !== 'game';
+  $('test').hidden = id !== 'test';
+  $(camera).append($('video'), $('overlay'));
+  $('preview').hidden = !vision.running;
+}
+function failed(e: Error) {
+  console.error(e);
+  leave();
+  showError(/WebGL/i.test(e.message) ? 'Este navegador não conseguiu abrir os gráficos 3D. Atualize-o ou tente outro.' : e.message);
+}
+function guard(f: () => void) { try { f(); } catch (e) { failed(e as Error); } }
+/** Quem pula a calibração não é perguntado de novo até recarregar a página. */
+let skipped = false;
+
+async function enter(name: 'game' | 'test' | 'calib', camera: boolean, button: HTMLButtonElement) {
   unlockSound();
   for (const n of ['hand', 'level', 'rival', 'quality']) save(n, chosen(n));
   const hand = chosen('hand') as Hand;
-  const level = pick(LEVEL_IDS, chosen('level'), 'medium'), rival = pick(RIVAL_IDS, chosen('rival'), 'scarecrow');
+  const level = pick(LEVEL_IDS, chosen('level'), 'medium'), rival = pick(FOE_IDS, chosen('rival'), 'scarecrow');
   vision.setHand(hand);
   showError(null);
   buttons.forEach((b) => (b.disabled = true));
@@ -44,19 +62,25 @@ async function enter(name: 'game' | 'test', camera: boolean, button: HTMLButtonE
     if (camera) await vision.start((text) => (button.textContent = text));
     button.textContent = 'Montando a quadra…';
     await new Promise((done) => setTimeout(done, 40)); // deixa o texto aparecer antes do trabalho pesado
-    $('start').hidden = true;
-    $(name).hidden = false;
-    // A mesma câmera aparece grande no teste e pequena no jogo.
-    $(name === 'game' ? 'preview' : 'cam').append($('video'), $('overlay'));
-    $('preview').hidden = !vision.running;
     if (vision.running) vision.resume();
     void keepAwake();
-    mode = name === 'game' ? gameMode(vision, hand, level, rival, chosen('quality') as Quality, leave) : testMode(vision, hand === 'right' ? 'direita' : 'esquerda');
+    $('start').hidden = true;
+    const play = () => {
+      show('game', 'preview');
+      mode = gameMode(vision, hand, level, rival, chosen('quality') as Quality, leave);
+    };
+    // Na primeira partida com a câmera, mede o jeito de bater de cada um.
+    const calibrate = (next: () => void) => {
+      const old = vision.calib;
+      show('test', 'cam');
+      mode = calibrateMode(vision, (c) => { mode?.stop(); mode = null; vision.setCalib(c ?? old); guard(next); });
+    };
+    if (name === 'calib') calibrate(leave);
+    else if (name === 'test') { show('test', 'cam'); mode = testMode(vision, hand === 'right' ? 'direita' : 'esquerda'); }
+    else if (camera && !vision.calib && !skipped) { calibrate(play); skipped = true; }
+    else play();
   } catch (e) {
-    console.error(e);
-    $('start').hidden = false;
-    $(name).hidden = true;
-    showError(/WebGL/i.test((e as Error).message) ? 'Este navegador não conseguiu abrir os gráficos 3D. Atualize-o ou tente outro.' : (e as Error).message);
+    failed(e as Error);
   }
   buttons.forEach((b, i) => { b.disabled = false; b.textContent = labels[i]; });
 }
@@ -69,9 +93,10 @@ function leave() {
   $('start').hidden = false;
 }
 
-const [play, open, nocam] = buttons;
+const [play, open, nocam, calibrate] = buttons;
 play.onclick = () => enter('game', true, play);
 open.onclick = () => enter('test', true, open);
+calibrate.onclick = () => enter('calib', true, calibrate);
 nocam.onclick = () => enter('game', false, nocam);
 $('testExit').onclick = leave;
 

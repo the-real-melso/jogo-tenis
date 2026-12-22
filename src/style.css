@@ -77,3 +77,12 @@ fieldset span { background: #1b1338e6; }
 @media (orientation: portrait) { #corner { flex-direction: column; } }
 .options { gap: 12px; align-items: start; }
 .options fieldset { flex: 1; }
+#calibSkip { display: none; position: absolute; right: 10px; top: 56px; background: #15102ad9; }
+#test.calibrating { grid-template: 1fr / 1fr; }
+#test.calibrating #stage { grid-area: 1 / 1; }
+#test.calibrating > section { display: none; }
+#test.calibrating #calibSkip { display: block; }
+#big.step { font-size: clamp(1.6rem, 6vw, 3.4rem); padding-inline: 12px; }
+#calibrate { background: #1b1338e6; }
+#actions .pair button { padding-inline: 6px; }
+@media (max-width: 480px) { fieldset:has(img) { flex-wrap: wrap; } fieldset:has(img) label { flex-basis: 45%; } fieldset:has(img) legend { width: 100%; } }

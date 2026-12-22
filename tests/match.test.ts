@@ -12,8 +12,7 @@ function setup(hand: 'right' | 'left' = 'right', seed = 3) {
   };
   /** Saca e espera a IA devolver. */
   const incoming = () => {
-    until(() => m.phase === 'serve' && m.canServe);
-    m.swing('forehand', 0.2, 0);
+    until(() => { if (m.canServe) m.swing('forehand', 0.2, 0); return m.phase === 'rally'; });
     return until(() => m.phase === 'rally' && m.receiver === 'me');
   };
   const last = (type: string) => [...events].reverse().find((e) => e.type === type) as any;
@@ -31,7 +30,7 @@ test('o personagem chega sozinho à bola', () => {
     const g = setup('right', seed);
     if (!g.incoming()) continue;
     g.until(() => g.m.time >= g.m.contact!.time);
-    expect(Math.abs(Math.abs(g.m.contact!.x - g.m.me.x) - 0.75)).toBeLessThan(0.3);
+    expect(Math.abs(Math.abs(g.m.contact!.x - g.m.me.x) - (g.m.high ? 0.26 : 0.75))).toBeLessThan(0.3);
   }
 });
 
@@ -92,4 +91,87 @@ test('sem rebater, o ponto é da IA e o jogo segue', () => {
   expect(g.until(() => g.m.phase === 'point')).toBe(true);
   expect([g.m.score.me, g.m.score.cpu]).toEqual([0, 1]);
   expect(g.until(() => g.m.phase === 'rally' && g.m.receiver === 'me')).toBe(true); // agora a IA saca
+});
+
+/** Espera a IA levantar uma bola alta. */
+function lobbed(seed = 3) {
+  const events: GameEvent[] = [];
+  const m = new Match({ hand: 'right', seed, level: { ...levelFor('medium', 'scarecrow'), error: 0, cpuLob: 1 }, onEvent: (e) => events.push(e) });
+  for (let i = 0; i < 2400 && !(m.phase === 'rally' && m.receiver === 'me'); i++) { if (m.canServe) m.swing('forehand', 0.2, 0); m.step(DT); }
+  return { m, events, hits: () => events.filter((e) => e.type === 'hit' && e.by === 'me' && e.kind !== 'serve') as any[] };
+}
+
+test('bola alta aceita smash, que é bem mais rápido que o golpe comum', () => {
+  const speed = (shot: 'overhead' | 'forehand') => {
+    const g = lobbed();
+    expect(g.m.high).toBe(true);
+    while (g.m.time < g.m.contact!.time) g.m.step(DT);
+    g.m.swing(shot, 0.5, 0);
+    expect(g.hits()[0].kind).toBe(shot === 'overhead' ? 'smash' : 'drive');
+    return Math.abs(g.m.ball.v.z);
+  };
+  expect(speed('overhead')).toBeGreaterThan(speed('forehand') * 1.4);
+});
+
+test('subir o braço para o smash e baixá-lo numa bola comum não contam', () => {
+  const g = lobbed();
+  while (g.m.time < g.m.contact!.time - 0.7) g.m.step(DT);
+  g.m.swing('lob', 0.5, 0);
+  expect(g.events.some((e) => e.type === 'whiff')).toBe(false);
+  while (g.m.time < g.m.contact!.time) g.m.step(DT);
+  g.m.swing('overhead', 0.5, 0);
+  expect(g.hits()[0].kind).toBe('smash');
+
+  const h = setup();
+  h.incoming();
+  h.until(() => h.m.time >= h.m.contact!.time);
+  h.m.swing('overhead', 0.5, 0);
+  expect(h.last('whiff')).toBeUndefined();
+  h.m.swing(h.m.side!, 0.5, 0);
+  expect(h.last('hit').kind).toBe('drive');
+});
+
+test('lob no tempo cai fundo e a IA só devolve; smash e lob caem dentro da quadra', () => {
+  for (const shot of ['lob', 'overhead'] as const) for (const err of [-0.15, 0, 0.15]) {
+    const g = shot === 'lob' ? setup() : { ...lobbed(), incoming: () => true, until: null };
+    g.incoming();
+    while (g.m.time < g.m.contact!.time + err) g.m.step(DT);
+    g.m.swing(shot, 0.8, 0);
+    const n = g.events.length;
+    while (!g.events.slice(n).some((e) => e.type === 'bounce')) g.m.step(DT);
+    const at = (g.events.slice(n).find((e) => e.type === 'bounce') as any).at;
+    expect(Math.abs(at.x)).toBeLessThan(4.2);
+    expect(at.z).toBeLessThan(-5);
+    expect(at.z).toBeGreaterThan(-11.9);
+  }
+});
+
+test('saque só vale com a bola no ar, e por cima sai mais forte', () => {
+  const serve = (shot: 'forehand' | 'overhead') => {
+    const g = setup();
+    g.until(() => g.m.canServe);
+    g.m.swing(shot, 0.5, 0);
+    expect(g.m.phase).toBe('serve'); // a bola ainda está na mão
+    g.until(() => !!g.last('toss'));
+    const t = g.m.time;
+    g.m.swing('lob', 0.5, 0);
+    expect(g.m.phase).toBe('serve'); // só levantou o braço
+    g.until(() => g.m.time >= t + 0.53);
+    g.m.swing(shot, 0.5, 0);
+    expect(g.m.phase).toBe('rally');
+    return Math.abs(g.m.ball.v.z);
+  };
+  expect(serve('overhead')).toBeGreaterThan(serve('forehand') * 1.1);
+});
+
+test('subir o braço cedo, para se preparar, não fura nem trava o golpe seguinte', () => {
+  const g = setup();
+  g.incoming();
+  const c = g.m.contact!;
+  g.until(() => g.m.time >= c.time - 0.5);
+  g.m.swing('lob', 0.5, 0);
+  expect(g.last('whiff')).toBeUndefined();
+  g.until(() => g.m.time >= c.time);
+  g.m.swing(g.m.side!, 0.5, 0);
+  expect(g.last('hit').kind).toBe('drive');
 });

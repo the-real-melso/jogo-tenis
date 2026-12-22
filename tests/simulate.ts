@@ -3,7 +3,7 @@ import { levelFor } from '../src/game/rivals';
 import { rng } from '../src/game/rng';
 
 /** Joga partidas com um jogador simulado cujo erro de tempo tem desvio `sd` (s). */
-export function simulate(sd: number, games = 60, spam = false, level: Level = levelFor('medium', 'scarecrow')) {
+export function simulate(sd: number, games = 60, spam: boolean | 'lob' = false, level: Level = levelFor('medium', 'scarecrow')) {
   let wins = 0, points = 0, hits = 0, unfinished = 0;
   for (let seed = 1; seed <= games; seed++) {
     const r = rng(seed * 7919);
@@ -14,7 +14,8 @@ export function simulate(sd: number, games = 60, spam = false, level: Level = le
     for (; t < 1200 && m.phase !== 'over'; t += 1 / 120) {
       m.step(1 / 120);
       if (spam) {
-        if (m.time > nextSpam) { nextSpam = m.time + 0.55; m.swing(r() < 0.5 ? 'forehand' : 'backhand', 0.5, 0); }
+        if (m.canServe) m.swing('forehand', 0.5, 0);
+        if (m.time > nextSpam) { nextSpam = m.time + 0.55; m.swing(spam === 'lob' ? 'lob' : r() < 0.5 ? 'forehand' : 'backhand', 0.5, 0); }
         continue;
       }
       if (m.phase === 'serve' && m.canServe) m.swing('forehand', 0.4, 0);

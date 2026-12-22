@@ -3,8 +3,10 @@ import type { Hand } from '../body';
 import type { Stroke } from '../swing';
 import { BALL_GREEN, disposeScene, glow, type Quality } from './art';
 import { Figure } from './characters';
-import type { Match } from './match';
-import type { RivalId } from './rivals';
+import { Machine } from './machine';
+import type { Kind, Match } from './match';
+import type { FoeId } from './rivals';
+import type { Target } from './training';
 import { Post } from './post';
 import { makeSky } from './sky';
 import { Sparks, World } from './world';
@@ -28,7 +30,8 @@ export class View {
   private shadow: THREE.Mesh;
   private trail: THREE.Mesh[] = [];
   private me: Figure;
-  private cpu: Figure;
+  private cpu: Figure | Machine;
+  private ring = new THREE.Group();
   private shake = 0;
   private flash = 0;
   private camX = 0;
@@ -37,7 +40,7 @@ export class View {
   private slow = 0;
   private effects = false;
 
-  constructor(canvas: HTMLCanvasElement, hand: Hand, rival: RivalId, q: Quality) {
+  constructor(canvas: HTMLCanvasElement, hand: Hand, foe: FoeId, q: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const { renderer: r, scene, moon } = this;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,15 +75,26 @@ export class View {
     if (q === 'high') (this.ball.material as THREE.MeshBasicMaterial).color.setRGB(0.26, 1.1, 0.02); // o tratamento de filme puxa para o amarelo
     else for (const b of [this.ball, ...this.trail]) (b.material as THREE.MeshBasicMaterial).toneMapped = false;
     this.me = new Figure('hero', -1, hand === 'right' ? 1 : -1, q);
-    this.cpu = new Figure(rival, 1, 1, q);
-    this.scene.add(this.world.root, this.sparks.mesh, this.ball, this.halo, this.shadow, ...this.trail, this.me.root, this.cpu.root);
+    this.cpu = foe === 'machine' ? new Machine(q) : new Figure(foe, 1, 1, q);
+    // Alvo do treino: âmbar, para o verde continuar sendo só da bola.
+    for (const [r0, r1, o] of [[0.9, 1, 0.95], [0.42, 0.5, 0.7], [0, 1, 0.16]]) this.ring.add(new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2), basic(0xffa63a, o)));
+    this.ring.position.y = 0.035;
+    this.ring.visible = false;
+    this.scene.add(this.world.root, this.sparks.mesh, this.ball, this.halo, this.shadow, ...this.trail, this.me.root, this.cpu.root, this.ring);
   }
 
-  hit(by: 'me' | 'cpu', stroke: Stroke, power: number, serve: boolean, at: { x: number; y: number; z: number }) {
-    this[by].swing(stroke, serve);
-    this.sparks.burst(at, by === 'me' ? 12 : 6, true);
+  hit(by: 'me' | 'cpu', stroke: Stroke, power: number, kind: Kind, spin: number, at: { x: number; y: number; z: number }) {
+    const smash = kind === 'smash';
+    this[by].swing(stroke, smash || kind === 'serve');
+    this.sparks.burst(at, smash ? 24 : by === 'me' ? 12 : 6, true);
     this.flash = 1;
-    if (by === 'me') this.shake = 0.05 + 0.1 * power;
+    if (by === 'me') this.shake = smash ? 0.26 : 0.05 + 0.1 * power;
+    // O rastro conta o efeito: quente = topspin, frio = slice.
+    for (const t of this.trail) (t.material as THREE.MeshBasicMaterial).color.setHex(spin > 0.1 ? 0xffb03a : spin < -0.1 ? 0x58c8ff : BALL_GREEN);
+  }
+  target(t: Target | null) {
+    this.ring.visible = !!t;
+    if (t) { this.ring.position.x = t.x; this.ring.position.z = t.z; this.ring.scale.set(t.r, 1, t.r); }
   }
   whiff(stroke: Stroke) { this.me.swing(stroke); }
   bounce(at: { x: number; y: number; z: number }) { this.sparks.burst(at, 7, false); }
@@ -100,7 +114,7 @@ export class View {
     if (m.side) this.me.prepare(m.stance);
     const coming = (who: 'me' | 'cpu') => m.phase === 'rally' && m.receiver === who && Math.sign(p.z) === (who === 'me' ? 1 : -1);
     if (coming('cpu') && m.contact) this.cpu.prepare(m.contact.x > m.cpu.x ? 1 : -1);
-    const pose = (who: 'me' | 'cpu') => ({ ready: coming(who), toss: m.phase === 'serve' && m.score.server === who && p.y > 1.5, ballX: p.x, ballY: p.y });
+    const pose = (who: 'me' | 'cpu') => ({ ready: coming(who) && !m.high, toss: (m.phase === 'serve' && m.score.server === who && p.y > 1.5) || (coming(who) && m.high), ballX: p.x, ballY: p.y });
     this.me.update(m.me, dt, pose('me'));
     this.cpu.update(m.cpu, dt, pose('cpu'));
     this.world.update(dt, p);

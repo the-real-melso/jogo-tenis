@@ -1,7 +1,7 @@
-import type { Stroke } from './swing';
+import type { Shot } from './swing';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-export const NAME: Record<Stroke, string> = { forehand: 'FOREHAND', backhand: 'BACKHAND' };
+export const NAME: Record<Shot, string> = { forehand: 'FOREHAND', backhand: 'BACKHAND', overhead: 'POR CIMA', lob: 'LOB' };
 
 export function load(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
 export function save(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* modo privado */ } }

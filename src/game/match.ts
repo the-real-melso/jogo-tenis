@@ -1,5 +1,5 @@
 import type { Hand } from '../body';
-import type { Stroke } from '../swing';
+import type { Shot, Stroke } from '../swing';
 import { COURT, launch, predictContact, stepBall, type Ball, type Contact, type Vec } from './physics';
 import { rng } from './rng';
 import { other, Score, type Who } from './score';
@@ -14,16 +14,21 @@ export interface Level {
   error: number;      // chance de erro por golpe
   serveFlight: number; // s de voo do saque da IA
   squeeze: number;    // quanto a troca longa aperta, de 0 a 1
+  cpuLob: number;     // chance de a IA mandar por cima
+  cpuSpin: number;    // efeito preferido da IA, de -1 (slice) a 1 (topspin)
 }
 export type Reason = 'out' | 'net' | 'missed';
+export type Kind = 'drive' | 'serve' | 'smash' | 'lob';
 export type GameEvent =
   /** timing: -1 cedo … 0 no tempo … 1 tarde; offset: o mesmo em segundos (null no saque e na IA). */
-  | { type: 'hit'; by: Who; stroke: Stroke; power: number; timing: number; offset: number | null; wrongSide: boolean; serve: boolean }
+  | { type: 'hit'; by: Who; stroke: Stroke; power: number; timing: number; offset: number | null; wrongSide: boolean; kind: Kind; spin: number }
   | { type: 'whiff'; why: 'early' | 'late' }
   | { type: 'bounce'; at: Vec }
   | { type: 'net' }
   | { type: 'toss' }
   | { type: 'point'; to: Who; loser: Who; reason: Reason }
+  /** Só no treino: onde foi parar a bola do jogador. */
+  | { type: 'ball'; result: 'target' | 'in' | Reason }
   | { type: 'over'; winner: Who };
 
 export interface Runner { x: number; z: number; vx: number; vz: number }
@@ -33,7 +38,7 @@ const ARM = 0.75; // distância lateral do corpo à bola
 const HOME = 12.4;
 const WHIFF_LOCK = 0.6;
 const MAX_DELAY = 0.3;
-const TOSS = { up: 5.2, from: 1.4, gap: 0.9 };
+const TOSS = { up: 5.2, from: 1.4, gap: 0.6 };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export class Match {
@@ -50,14 +55,17 @@ export class Match {
   side: Stroke | null = null;
   stance = 1;
 
-  private rand: () => number;
-  private level: Level;
-  private emit: (e: GameEvent) => void;
-  private handX: number;
-  private phaseStart = 0;
-  private bounces = 0;
+  protected rand: () => number;
+  protected level: Level;
+  protected emit: (e: GameEvent) => void;
+  protected handX: number;
+  /** Segundos entre um ponto e o próximo saque. */
+  protected pause = 2;
+  protected phaseStart = 0;
+  protected bounces = 0;
   private shots = 0;
-  private dead = false;
+  protected dead = false;
+  private lofted = false;
   private cpuDone = false;
   private lockedUntil = 0;
   private hitAt = 0;
@@ -77,30 +85,56 @@ export class Match {
   /** Troca longa aperta os dois lados: 0 no saque, 1 depois de muitos golpes. */
   private get pressure() { return Math.min(1, this.shots / 12) * this.level.squeeze; }
   get canServe() { return this.phase === 'serve' && this.score.server === 'me' && this.time - this.phaseStart > 0.7; }
+  /** A bola do saque está no ar? Antes disso, baixar o braço não conta. */
+  private get tossed() { return this.time >= this.tossAt; }
+  /** A bola em jogo veio de um lob? Só essas aceitam smash. */
+  get high() { return !!this.contact && this.lofted; }
 
   // ---------- jogador ----------
-  /** `power` de 0 a 1; `delay` = segundos entre o movimento real e a detecção. */
-  swing(stroke: Stroke, power: number, delay: number) {
+  /** `power` de 0 a 1; `delay` = segundos entre o movimento real e a detecção; `spin` de -1 (slice) a 1 (topspin). */
+  swing(shot: Shot, power: number, delay: number, spin = 0) {
     const at = this.time - clamp(delay, 0, MAX_DELAY);
     if (this.phase === 'serve') {
-      if (this.canServe) this.serve('me', stroke, power, (at - (this.tossAt + TOSS.up / 9.81)) / 0.35);
+      // O braço sobe antes de sacar: esse movimento não é golpe.
+      if (this.canServe && this.tossed && shot !== 'lob') this.serve('me', shot, power, (at - (this.tossAt + TOSS.up / 9.81)) / 0.35);
       return;
     }
     if (this.phase !== 'rally' || this.dead || this.receiver !== 'me' || !this.contact || this.time < this.lockedUntil) return;
+    // Braço subindo para o smash, ou baixando depois de um golpe: não é golpe nem erro.
+    if (shot === (this.high ? 'lob' : 'overhead')) return;
     const offset = at - this.contact.time;
-    const timing = offset / this.window;
+    const timing = offset / (this.window * (shot === 'overhead' ? 1.15 : 1));
+    // Levantar o braço antes da hora é preparação, não erro.
+    if (shot === 'lob' && (Math.abs(timing) > 1 || !this.bounces)) return;
     if (Math.abs(timing) > 1 || !this.bounces) {
       this.lockedUntil = this.time + WHIFF_LOCK;
       this.emit({ type: 'whiff', why: timing < 0 ? 'early' : 'late' });
       return;
     }
-    const wrongSide = stroke !== this.side;
-    const p = wrongSide ? 0 : clamp(power, 0, 1);
-    // Cedo cruza, tarde abre; nas pontas da janela a bola sai.
-    const x = this.stance * timing * 5 * (wrongSide ? 0.4 : 1) + this.spread(0.3);
-    const z = wrongSide ? -5.5 : -(6.6 + 2.8 * p) + this.spread(0.4);
-    this.fly('me', { x, y: 0, z }, wrongSide ? 1.6 : 1.45 - 0.45 * p);
-    this.emit({ type: 'hit', by: 'me', stroke, power: p, timing, offset, wrongSide, serve: false });
+    const side = this.side!;
+    const base = { type: 'hit', by: 'me', timing, offset } as const;
+    if (shot === 'overhead') {
+      const p = clamp(power, 0, 1);
+      this.fly('me', { x: this.stance * timing * 4.6 + this.spread(0.3), y: 0, z: -(8.2 + 1.4 * p) }, 0.88 - 0.14 * p);
+      this.emit({ ...base, stroke: side, power: 0.6 + 0.4 * p, wrongSide: false, kind: 'smash', spin: 0 });
+      return;
+    }
+    if (shot === 'lob') {
+      // No tempo cai no fundo; fora dele fica curto, aberto e a IA pode atacar, ou sai.
+      const good = 1 - Math.abs(timing);
+      this.fly('me', { x: this.stance * timing * 6.6 + this.spread(0.3), y: 0, z: -(6.4 + 4 * good) }, 1.95 + 0.25 * good, 0, true);
+      this.shots = Math.floor(this.shots / 2); // respiro: alivia a pressão da troca
+      this.emit({ ...base, stroke: side, power: 0.25, wrongSide: false, kind: 'lob', spin: 0 });
+      return;
+    }
+    const wrongSide = shot !== side;
+    const p = wrongSide ? 0 : clamp(power, 0, 1), sp = wrongSide ? 0 : clamp(spin, -1, 1);
+    // Cedo cruza, tarde abre; nas pontas da janela a bola sai. Topspin segura mais a bola dentro.
+    const x = this.stance * timing * (5 - 0.5 * Math.max(0, sp)) * (wrongSide ? 0.4 : 1) + this.spread(0.3);
+    // Slice cai curto e lento, para puxar a IA para a frente.
+    const z = wrongSide ? -5.5 : -(6.6 + 2.8 * p) - 1.8 * Math.min(0, sp) + this.spread(0.4);
+    this.fly('me', { x, y: 0, z }, (wrongSide ? 1.6 : 1.45 - 0.45 * p) * (sp < 0 ? 1 - 0.12 * sp : 1 - 0.05 * sp), sp);
+    this.emit({ ...base, stroke: shot, power: p, wrongSide, kind: 'drive', spin: sp });
   }
 
   // ---------- relógio ----------
@@ -111,12 +145,12 @@ export class Match {
     else {
       this.stepBall(dt);
       if (this.phase === 'rally' && this.receiver === 'cpu') this.cpuHit();
-      if (this.phase === 'point' && this.time - this.phaseStart > 2) this.nextPoint();
+      if (this.phase === 'point' && this.time - this.phaseStart > this.pause) this.nextPoint();
     }
     this.run(dt);
   }
 
-  private nextPoint() {
+  protected nextPoint() {
     const winner = this.score.winner;
     if (!winner) return this.startServe();
     this.phase = 'over';
@@ -124,7 +158,7 @@ export class Match {
   }
 
   // ---------- saque ----------
-  private startServe() {
+  protected startServe() {
     this.phase = 'serve';
     this.phaseStart = this.time;
     this.contact = this.side = null;
@@ -146,35 +180,38 @@ export class Match {
     this.ball.v = { x: 0, y: 0, z: 0 };
   }
 
-  private stepServe(dt: number) {
+  protected stepServe(dt: number) {
     const t = this.time - this.tossAt;
     if (t < 0) return;
     if (t < dt) this.emit({ type: 'toss' });
     this.ball.p.y = TOSS.from + TOSS.up * t - 4.905 * t * t;
-    if (this.score.server === 'cpu' && t >= TOSS.up / 9.81) return this.serve('cpu', 'forehand', 0.5, 0);
+    if (this.score.server === 'cpu' && t >= TOSS.up / 9.81) return this.serve('cpu', 'overhead', 0.5, 0);
     if (this.ball.p.y < TOSS.from) {
       this.holdBall();
       this.tossAt = this.time + TOSS.gap; // ninguém bateu: joga a bola de novo
     }
   }
 
-  /** O saque sempre entra; o tempo decide velocidade e direção. */
-  private serve(by: Who, stroke: Stroke, power: number, rawTiming: number) {
+  /** O saque sempre entra. O tempo decide velocidade e direção; por cima sai bem mais forte. */
+  private serve(by: Who, shot: Shot, power: number, rawTiming: number) {
     const timing = clamp(rawTiming, -1, 1);
     const quality = 1 - Math.abs(timing);
     const zSign = by === 'me' ? -1 : 1;
     const boxX = -Math.sign(by === 'me' ? this.me.x : this.cpu.x);
     const spot = by === 'me' ? clamp(2.05 + boxX * this.handX * timing * 1.5, 0.6, 3.5) : 1 + this.rand() * 2.2;
     this.ball.p.y = Math.max(this.ball.p.y, 2.4);
-    const T = by === 'me' ? 1.2 - 0.2 * quality - 0.1 * clamp(power, 0, 1) : this.level.serveFlight;
+    const [slow, gain] = shot === 'overhead' ? [1.12, 0.26] : [1.2, 0.2];
+    const T = by === 'me' ? slow - gain * quality - 0.1 * clamp(power, 0, 1) : this.level.serveFlight;
     this.phase = 'rally';
     this.fly(by, { x: boxX * spot, y: 0, z: zSign * 5.4 }, T);
-    this.emit({ type: 'hit', by, stroke, power, timing, offset: null, wrongSide: false, serve: true });
+    this.emit({ type: 'hit', by, stroke: 'forehand', power, timing, offset: null, wrongSide: false, kind: 'serve', spin: 0 });
   }
 
   // ---------- bola ----------
-  private fly(by: Who, to: Vec, T: number) {
-    this.ball.v = launch(this.ball.p, to, T);
+  protected fly(by: Who, to: Vec, T: number, spin = 0, lofted = false) {
+    this.lofted = lofted;
+    this.ball.spin = spin;
+    this.ball.v = launch(this.ball.p, to, T, spin);
     this.bounces = 0;
     this.shots++;
     this.hitAt = this.time;
@@ -184,7 +221,7 @@ export class Match {
     this.contact = { ...c, time: c.time + this.time, bounce: c.bounce + this.time };
     if (this.receiver !== 'me') { this.side = null; return; }
     // Na dúvida, forehand: é o golpe mais natural.
-    const fore = (c.x - this.me.x) * this.handX >= -0.5;
+    const fore = lofted || (c.x - this.me.x) * this.handX >= -0.5;
     this.side = fore ? 'forehand' : 'backhand';
     this.stance = fore ? this.handX : -this.handX;
   }
@@ -207,7 +244,7 @@ export class Match {
     if (!inside) this.award(hitter, 'out');
   }
 
-  private award(loser: Who, reason: Reason) {
+  protected award(loser: Who, reason: Reason) {
     this.dead = true;
     this.score.point(other(loser));
     this.phase = 'point';
@@ -217,29 +254,35 @@ export class Match {
   }
 
   // ---------- IA e corrida ----------
-  private cpuHit() {
+  protected cpuHit() {
     const c = this.contact;
     if (!c || this.dead || this.cpuDone || !this.bounces || this.time < c.time) return;
     this.cpuDone = true;
     const reach = Math.hypot(Math.abs(this.cpu.x - c.x) - ARM, this.cpu.z - c.z);
     const stretch = clamp(reach / this.level.cpuReach, 0, 1.01);
     if (stretch > 1) return; // não chegou
+    const { high } = this, deep = c.z < -13.2;
     const stroke: Stroke = c.x < this.cpu.x ? 'forehand' : 'backhand';
-    const bad = this.rand() < this.level.error + 0.3 * stretch * stretch + 0.12 * this.pressure;
+    const bad = this.rand() < this.level.error + 0.3 * stretch * stretch + 0.12 * this.pressure + (high && !deep ? 0.06 : 0);
     const dir = this.rand() < 0.5 ? -1 : 1;
     let target: Vec = { x: dir * (0.6 + this.rand() * (this.level.cpuAim - 0.6)), y: 0, z: 7 + this.rand() * 2.5 };
     let T = this.level.cpuFlight * (1 - 0.2 * this.pressure) + 0.2 * stretch;
+    let kind: Kind = 'drive', spin = this.rand() < 0.5 ? this.level.cpuSpin : 0;
+    if (high && deep) { target = { x: target.x * 0.4, y: 0, z: 6.5 }; T *= 1.2; spin = 0; } // lob no fundo: só devolve
+    else if (high) { kind = 'smash'; T *= 0.72; spin = 0; } // lob curto: ataca
+    else if (this.rand() < this.level.cpuLob * (stretch > 0.6 ? 3 : 1)) { kind = 'lob'; target = { x: target.x * 0.5, y: 0, z: 7.6 + this.rand() * 1.6 }; T = 2.3; spin = 0; }
+    if (bad) { spin = 0; kind = 'drive'; }
     if (bad && this.rand() < 0.4) { target = { x: target.x, y: 0, z: 2 }; T = 0.6; } // na rede
     else if (bad) target = this.rand() < 0.5 ? { ...target, x: dir * 4.9 } : { ...target, z: 13 };
-    this.fly('cpu', target, T);
-    this.emit({ type: 'hit', by: 'cpu', stroke, power: 0.5, timing: 0, offset: null, wrongSide: false, serve: false });
+    this.fly('cpu', target, T, spin, kind === 'lob');
+    this.emit({ type: 'hit', by: 'cpu', stroke, power: 0.5, timing: 0, offset: null, wrongSide: false, kind, spin });
   }
 
-  private run(dt: number) {
+  protected run(dt: number) {
     if (this.phase === 'serve') return;
     const live = this.phase === 'rally' && this.contact;
     const mine = live && this.receiver === 'me';
-    this.move(this.me, mine ? this.contact!.x - this.stance * ARM : 0, mine ? this.contact!.z : HOME, MY_SPEED, dt);
+    this.move(this.me, mine ? this.contact!.x - this.stance * ARM * (this.high ? 0.35 : 1) : 0, mine ? this.contact!.z : HOME, MY_SPEED, dt);
 
     const theirs = live && this.receiver === 'cpu';
     if (theirs && this.time - this.hitAt < this.level.cpuReaction) return this.move(this.cpu, this.cpu.x, this.cpu.z, this.level.cpuSpeed, dt);
@@ -247,7 +290,7 @@ export class Match {
     this.move(this.cpu, theirs ? cx + (cx < this.cpu.x ? ARM : -ARM) : 0, theirs ? this.contact!.z : -HOME, this.level.cpuSpeed, dt);
   }
 
-  private move(r: Runner, x: number, z: number, max: number, dt: number) {
+  protected move(r: Runner, x: number, z: number, max: number, dt: number) {
     const dx = x - r.x, dz = z - r.z, d = Math.hypot(dx, dz);
     const speed = Math.min(max, d * 8); // freia ao chegar
     const k = Math.min(1, dt * 12);
@@ -257,5 +300,5 @@ export class Match {
     r.z += r.vz * dt;
   }
 
-  private spread(m: number) { return (this.rand() - 0.5) * 2 * m; }
+  protected spread(m: number) { return (this.rand() - 0.5) * 2 * m; }
 }
